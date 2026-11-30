@@ -6,6 +6,8 @@ reports back with a short summary the owner can read instead of replaying the ca
 
 Calls and WhatsApp messages are simulated in this prototype; nothing real is sent.
 
+**Demo video (2:39):** [youtu.be/us8WZ4UzxjA](https://youtu.be/us8WZ4UzxjA)
+
 ## Try it in two minutes
 
 One command, with Docker and no keys:

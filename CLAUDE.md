@@ -87,7 +87,8 @@ any file or in the history; there are 2,752 lines of code, and every commit is f
    ElevenLabs key, the ElevenLabs voice), kept apart from what comes next, and the build page names only the Wispr Flow uses that happened.
    Check: 30 pages or fewer, 10 MB or less; a text extraction finds every section; each "today" claim matches the
    README and the code.
-8. ⬜ **Demo video** (owner, 29 Nov). Route: the recording plan in `docs/submission.md`, by voice, with
+8. ✅ **Demo video** (30 Nov: https://youtu.be/us8WZ4UzxjA, 2:39, linked in the README; cut from the owner's
+   5:56 recording on the live link, with an ElevenLabs narrator voice and the owner's own spoken line kept). Route: the recording plan in `docs/submission.md`, by voice, with
    `npm start` and the OpenAI and ElevenLabs keys on; aim for 2:50; upload to YouTube as Public (the email says public, the rules
    allow unlisted too; public meets both), with "made for kids" set to no, and paste the youtu.be share link.
    Check: YouTube shows 3:00 or less, and the link plays in a private window.
@@ -383,6 +384,12 @@ Copy `.env.example` to `.env` and add `OPENAI_API_KEY`, `ELEVENLABS_API_KEY` and
 ## Verification log
 
 Record what was run, when, and the result. Newest first.
+
+- 2026-11-30, the demo video: the owner's recording was 5:56, so it was cut to 2:39 (ffprobe) with an ElevenLabs
+  narrator in place of the owner's commentary; KaasuPesu's own lines and the owner's spoken "Aamaa, call pannu" are
+  from the recording. Transcripts of the final audio (two OpenAI models) have the narration and KaasuPesu's lines in
+  order with no leftover commentary. YouTube's oEmbed answers 200 for https://youtu.be/us8WZ4UzxjA without signing
+  in, so the link plays for anyone who has it.
 
 - 2026-11-30, the owner's fourth rehearsal: at the Hindi read-back, "हिंदी ले, कल्पना।" (Flow's "Hindi-le, call
   pannu") and "ரமேஷுக்கு ஹிந்தி." were read back again. A test with both, written first, failed ("unclear"); after
