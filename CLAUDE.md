@@ -92,7 +92,7 @@ any file or in the history; there are 2,752 lines of code, and every commit is f
    `npm start` and the OpenAI and ElevenLabs keys on; aim for 2:50; upload to YouTube as Public (the email says public, the rules
    allow unlisted too; public meets both), with "made for kids" set to no, and paste the youtu.be share link.
    Check: YouTube shows 3:00 or less, and the link plays in a private window.
-9. ⬜ **Live link, optional** (30 Nov: the first one, on the Vercel account connected to Claude, was deleted at the
+9. ✅ **Live link, optional** (in the form: https://kaasupesu.vercel.app, with the owner's keys. 30 Nov: the first one, on the Vercel account connected to Claude, was deleted at the
    owner's request; the owner will import the GitHub repo into their own Vercel account, and `vercel.json` makes that
    work with no settings and no keys; put its link in the README and the form). It goes in the form, so it must be ready before
    Submit; leaving it out never counts against us. Route: the app's static files on Vercel, the form's own
@@ -101,7 +101,7 @@ any file or in the history; there are 2,752 lines of code, and every commit is f
    owner's call: the live prototype should show the AI). Without the keys the link is the keyless demo. Check: it
    opens in a private window, the typed and the spoken demo both work, `/api/config` says `tts` and `llm` are on
    once the keys are set, and it stays up until 2 Dec.
-10. ⬜ **Submit the form** (owner, by the evening of 29 Nov, so a failed check can be fixed before the deadline).
+10. ✅ **Submit the form** (submitted 30 Nov, 9:53 pm; GitHub's main was `6059036`, tagged `round2-submitted`).
     Check: no email saying the submission went back to draft. Then tag the submitted commit `round2-submitted`,
     and push nothing that could break `docker compose up` before the results on 2 Dec: the judges test later,
     when a fix is no longer accepted.
@@ -384,6 +384,13 @@ Copy `.env.example` to `.env` and add `OPENAI_API_KEY`, `ELEVENLABS_API_KEY` and
 ## Verification log
 
 Record what was run, when, and the result. Newest first.
+
+- 2026-11-30, submitted at 9:53 pm (the form shows "Checking"): GitHub, asked without signing in, says the repo is
+  public with main at `6059036`, tagged `round2-submitted`; YouTube's oEmbed answers 200 for the video;
+  https://kaasupesu.vercel.app answers 200 with `tts` and `llm` on and serves the latest `src/parse.js`. Just before,
+  a clean copy of the code (`6059036` plus the README's video link) passed `npm test` **94/94**, built and started
+  in Docker with no keys ("key not set" for both, 200 at `localhost` and by IP), and passed the scripted demo
+  **10/10** and the judge view against the container.
 
 - 2026-11-30, the demo video: the owner's recording was 5:56, so it was cut to 2:39 (ffprobe) with an ElevenLabs
   narrator in place of the owner's commentary; KaasuPesu's own lines and the owner's spoken "Aamaa, call pannu" are
