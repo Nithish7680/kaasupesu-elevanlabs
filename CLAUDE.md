@@ -142,10 +142,48 @@ complete build of the Round 1 idea (`docs/round1.md`, Activities 1 and 3), not o
   shortlisted; nothing we have read says so for the day itself.
 - The venue's network is shared by 500 teams, so the demo needs a path that works with no internet.
 
-### Plan
+### Plan (fixed 8 Dec; the owner asked for speed, so the plan is ours and the owner reviews the result)
 
-Not written yet. The planning step (8 Dec) reads the spec, the code and the docs, researches real calls, WhatsApp
-messages, UPI links, the interest rule and the complaint portal, and writes the plan here before any feature code.
+Step 1 is everything the Round 1 idea promises that needs no key, no account and no internet. Each item is off
+the scripted demo's path, so the Round 2 demo still runs as it did.
+
+1. **A date that can move.** The screen keeps its own `today` (it starts at 20 Nov 2026), with a demo control to
+   move it forward and a "Reset demo" control.
+2. **Follow-ups on their own.** When the date moves past a promise, or a callback is due, KaasuPesu calls again by
+   itself: one call at a time, never when the page loads, never to a paused buyer or to one who asked not to be
+   called, at most 3 automatic calls for a bill. The first call to a buyer is always the owner's to start.
+3. **"Don't call me again"**, an eighth reply type (`stop_calling`): KaasuPesu apologises, ends the call, tells the
+   owner, and never calls that buyer by itself again.
+4. **The owner's controls**: pause and resume calls to a buyer, and mark a bill paid, each by a button and by a
+   voice note with a read-back and a yes.
+5. **Interest under the MSME law** on a bill past the limit, shown on the bill and never spoken as a number.
+6. **A complaint draft** for the MSME ODR portal once a bill is past the limit and chasing has failed. The owner
+   approves it on the screen. Nothing is filed.
+7. **The supplier's own UPI ID** in the bill message as a `upi://` link, when the owner has set one.
+8. **Saved data**: bills, calls, promises, contacts, the date and the setting survive a reload.
+9. **Numbers** on the Bills tab: the amount outstanding, average days from bill to payment, promises kept.
+
+Step 2 needs the owner's accounts, so it waits for the owner: a real phone call, a real WhatsApp message, the
+buyer's screen on a second device, sign-in. The research for it is in `notes/round3/`.
+
+### Decisions for Round 3 (with reasons)
+
+- **Interest starts the day after 45 days from the bill date**, the latest day the law allows, so the figure is
+  never overstated; it is compound with monthly rests at three times the RBI bank rate, and the screen calls it
+  an estimate. The 15-day rule for a sale with no written agreement would start it sooner; we don't know which
+  sales have an agreement.
+- **A complaint is "ready" only when the law covers the owner, the bill is unpaid, undisputed and past the limit,
+  and chasing has failed** (two calls, or a promise missed after the limit). The Round 1 text says "if that still
+  fails" without a rule, so this one is ours.
+- **The first call to a buyer is the owner's; follow-ups are KaasuPesu's.** Activity 3 says both "follow-ups happen
+  on their own" and "the owner approves the first call to each buyer". At most 3 automatic calls for a bill and one
+  a day, so a demo that jumps a month ahead can't ring a buyer ten times.
+- **A buyer's "paid" still marks the bill Paid** (the Round 2 decision), now with the date and who said it; the
+  owner can mark a bill paid too.
+- **The new lines were written in the style of the Round 2 lines, not by the owner**, to save time. They need the
+  owner's review like the rest (see "Assumptions to check").
+- **Saved data is the browser's storage**, because it works the same under `npm start`, Docker and the live link,
+  none of which has a disk the app may write to in all three. It is checked on load and has a version.
 
 ## Working rules (Karpathy guidelines, applied to this folder)
 
