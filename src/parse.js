@@ -143,7 +143,7 @@ const toIso = ({ y, m, d }) => `${y}-${String(m).padStart(2, '0')}-${String(d).p
 const daysInMonth = (y, m) => new Date(Date.UTC(y, m, 0)).getUTCDate();
 const isValid = ({ y, m, d }) => m >= 1 && m <= 12 && d >= 1 && d <= daysInMonth(y, m);
 const shiftMonth = ({ y, m }, step) => { const i = y * 12 + (m - 1) + step; return { y: Math.floor(i / 12), m: (i % 12) + 1 }; };
-const addDays = (iso, n) => new Date(Date.parse(`${iso}T00:00:00Z`) + n * DAY_MS).toISOString().slice(0, 10);
+export const addDays = (iso, n) => new Date(Date.parse(`${iso}T00:00:00Z`) + n * DAY_MS).toISOString().slice(0, 10);
 
 function resolveWithMonth(expr, today, direction) {
   const now = parseIso(today);
