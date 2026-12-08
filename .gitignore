@@ -5,3 +5,5 @@ coverage/
 # The submission form text, the recording plan and the pitch deck stay on the owner's machine.
 docs/submission.md
 deck/
+# Working notes for Round 3 (research, plans) stay on the owner's machine too.
+notes/

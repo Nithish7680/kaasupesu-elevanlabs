@@ -14,8 +14,12 @@ Round 2 (a working build, due 30 Nov 2026 at 11:59 pm) started 27 Nov. It needs 
 starts with `docker compose up` and no keys, a YouTube demo of 3 minutes or less, and a pitch deck PDF; a live link
 is optional. The plan is below; the form fields, the deck material and the recording plan are in
 `docs/submission.md` (kept on the owner's Mac, out of the repo). The repo is public at
-https://github.com/Nithish7680/kaasupesu. The Round 1 texts are
+https://github.com/Nithish7680/kaasupesu-elevanlabs (renamed from `kaasupesu`; the old link, which is the one in
+the submission form, redirects to it). The Round 1 texts are
 in `docs/round1.md`. **The spec is the Activity 2 prompt there: build from that text, not from memory.**
+
+Round 2 was submitted on 30 Nov and shortlisted for Round 3, the in-person finale on Sunday 13 Dec 2026. Round 3
+work happens on the local `round3` branch and follows the "Round 3" section below.
 
 ## Goal
 
@@ -108,6 +112,40 @@ any file or in the history; there are 2,752 lines of code, and every commit is f
 
 After submitting, the repo, the video and any live link stay public and working until 2 Dec (the repo until
 Round 3 ends if shortlisted).
+
+## Round 3 (the finale, Sunday 13 Dec 2026)
+
+The entry is one of 500 shortlisted for the in-person finale in Bengaluru (check-in from 7:30 am, ends by 8:00 pm).
+The organisers' FAQ, read on 8 Dec, says Round 3 continues Round 2: teams keep building on the prototype they
+submitted. The detailed instructions come closer to the day, so until they arrive the Round 3 goal is ours: the
+complete build of the Round 1 idea (`docs/round1.md`, Activities 1 and 3), not only the Activity 2 prototype.
+
+### Rules for Round 3 work
+
+- **Everything is on the `round3` branch, and that branch stays on the owner's laptop** (the owner's call, 8 Dec).
+  Never push it, not even as a backup. A `pre-push` hook in `.git/hooks` refuses a push of `round3` and of any
+  commit that is not on the local `main`.
+- **`main` stays as submitted** until the owner merges `round3` into it on the day and says "push it". The live
+  link and the judges' `docker compose up` follow `main`, so neither changes before then. The tag
+  `round2-submitted` (`6059036`) marks what the judges scored.
+- **The Round 2 rules still hold on this branch**: no key in any file, Docker never gets keys, every change has a
+  test or a check, and `npm test`, the scripted demo and `docker compose up` with no keys keep passing after every
+  step. A part that needs an account or a key is off by default and turns on with its own key, as the AI parts do.
+- **Working notes** (research, plans, prices with their sources) are in `notes/`, kept on the owner's Mac and out
+  of the repo, like `docs/submission.md`.
+
+### Assumptions to check (Round 3)
+
+- Work done before 13 Dec counts. The FAQ doesn't say, and commit dates show when the work was done. The owner
+  chose to build ahead (8 Dec).
+- AI coding tools are allowed at the venue. The Round 2 entry named Claude Code as its coding agent and was
+  shortlisted; nothing we have read says so for the day itself.
+- The venue's network is shared by 500 teams, so the demo needs a path that works with no internet.
+
+### Plan
+
+Not written yet. The planning step (8 Dec) reads the spec, the code and the docs, researches real calls, WhatsApp
+messages, UPI links, the interest rule and the complaint portal, and writes the plan here before any feature code.
 
 ## Working rules (Karpathy guidelines, applied to this folder)
 
@@ -702,6 +740,9 @@ Record what was run, when, and the result. Newest first.
   in a headed browser, and the Hindi and Tamil wording (needs a native speaker).
 
 ## History
+
+- 2026-12-08: Shortlisted for Round 3, the finale on 13 Dec. The submission record and the tag pushed to GitHub,
+  where the repo is now named `kaasupesu-elevanlabs`. Round 3 started on the local `round3` branch.
 
 - 2026-11-28: KaasuPesu's voice moved from OpenAI to ElevenLabs, the owner's choice, with an Indian voice for each
   language.
