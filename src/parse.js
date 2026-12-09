@@ -3,7 +3,7 @@
 // is re-checked with these same functions, so code always has the last word.
 import { amountWords } from './lines.js';
 
-export const INTENTS = Object.freeze(['promised', 'vague', 'paid', 'dispute', 'call_later', 'wrong_person', 'unclear']);
+export const INTENTS = Object.freeze(['promised', 'vague', 'paid', 'dispute', 'call_later', 'wrong_person', 'unclear', 'stop_calling']);
 
 const DAY_MS = 86_400_000;
 
@@ -278,6 +278,44 @@ export function classifyConfirm(text) {
   return 'unclear';
 }
 
+// --- The buyer asks not to be called again ----------------------------------------------------------
+// Said with "again" (dobara, inime) or as "stop calling", it always counts. A bare "don't call me" ("call mat karo",
+// "call pannaadheenga") counts unless a time or "busy" goes with it: "abhi call mat karo, shaam ko" is a call later.
+const TA_DONT = 'pannaadheenga|pannadheenga|pannaatheenga|pannatheenga|pannadhinga|pannathinga|pannaadhe|pannadhe'
+  + '|pannaathe|pannathe|panna vendaam|panna vendam|panna venaam|panna venam|panna koodaadhu|panna koodathu';
+const STOP_ALWAYS = new RegExp([
+  '\\b(?:stop|quit) (?:calling|phoning|ringing)\\b', '\\bno more calls?\\b', '\\b(?:remove|delete) (?:my|this|our) number\\b',
+  '\\bnever (?:call|phone|ring|contact)\\b',
+  '\\b(?:don t|do not|dont) (?:ever )?(?:call|phone|ring|contact)(?: me| us| this number| here)? (?:again|anymore|any more|ever)\\b',
+  '\\b(?:dobara|dubara|phir|fir|kabhi)(?: se| bhi)?(?: \\w+)? (?:call|phone|fone) (?:mat|na|nahi|nahin) (?:kar|kij|kiy)\\w*',
+  '\\b(?:call|phone|fone) (?:karna |karne )?band (?:karo|kariye|kijiye|karein|karen|kar)\\b',
+  `\\b(?:inime|inimel|inimae|ini|thirumba|marupadiyum|eppavum)(?: \\w+)? (?:call|phone|kaal) (?:${TA_DONT})\\b`,
+  '\\b(?:call|phone) (?:panradha|pannradha|panradhu|pannuradha) nir\\w*',
+].join('|'));
+const STOP_UNLESS_TIMED = new RegExp([
+  '\\b(?:don t|do not|dont) (?:call|phone|ring)(?: me| us| this number| here)?\\b',
+  '\\b(?:call|phone|fone) (?:mat|na|nahi|nahin) (?:karo|karna|kariye|kijiye|karein|karen|kare)\\b',
+  `\\b(?:call|phone|kaal) (?:${TA_DONT})\\b`,
+].join('|'));
+const CALL_TIMING = new RegExp('\\b(?:now|abhi|ippo|ippa|ippodhu|today|tonight|tomorrow|kal|naalaikku|naalai|before|after|till'
+  + '|until|tak|morning|evening|afternoon|night|shaam|subah|dopahar|raat|kaalaila|saayangaalam|maalai|baje|later|baad|aprom'
+  + '|appuram|apram|meeting|busy|minutes?|hours?|office|mobile)\\b|\\d\\s?(?:am|pm)\\b');
+// Devanagari and Tamil script, as Wispr may write them; "call" may stay in English letters.
+const NATIVE_CALL = '(?:कॉल|काल|फ़ोन|फोन|கால்|போன்|ஃபோன்|call|phone)';
+const NATIVE_DONT = '(?:मत|ना|नहीं)\\s*(?:कर|की)|பண்ணாதீங்க|பண்ணாதிங்க|பண்ணாதே|பண்ண\\s*வேண்டாம்|பண்ண\\s*வேணாம்|பண்ணக்\\s*கூடாது';
+const NATIVE_STOP_ALWAYS = new RegExp(`(?:दोबारा|दुबारा|फिर|कभी|இனிமே|இனிமேல்|இனி|திரும்ப|மறுபடி)[^।.!?]{0,20}?${NATIVE_CALL}\\s*(?:${NATIVE_DONT})`
+  + `|${NATIVE_CALL}\\s*(?:करना\\s*)?बंद\\s*(?:कर|की)`);
+const NATIVE_STOP_UNLESS_TIMED = new RegExp(`${NATIVE_CALL}\\s*(?:${NATIVE_DONT})`);
+const NATIVE_TIMING = /अभी|आज|कल|शाम|सुबह|रात|बाद|मीटिंग|बजे|இப்போ|இப்ப|இன்னைக்கு|நாளைக்கு|சாயங்காலம்|காலையில|மீட்டிங்|அப்புறம்|அப்பறம்|பிறகு/;
+
+export function asksNotToCall(text) {
+  const t = normalise(text);
+  const raw = String(text ?? '');
+  if (STOP_ALWAYS.test(t) || NATIVE_STOP_ALWAYS.test(raw)) return true;
+  if (CALL_TIMING.test(t) || NATIVE_TIMING.test(raw)) return false;
+  return STOP_UNLESS_TIMED.test(t) || NATIVE_STOP_UNLESS_TIMED.test(raw);
+}
+
 // --- The buyer's intent (keyless path, and the fallback when the model fails) ---------------------
 
 const REPLY = {
@@ -311,6 +349,7 @@ export function classifyReply(text, today) {
   const answer = (intent, extra = {}) => ({
     intent, date: null, reason: '', tone: annoyed ? 'annoyed' : (intent === 'vague' ? 'unsure' : 'calm'), ...extra,
   });
+  if (asksNotToCall(text)) return answer('stop_calling'); // before the rest, and in any script
   if (!t) return answer('unclear');
   if (REPLY.wrongPerson.test(t)) return answer('wrong_person');
   if (REPLY.paid.test(t)) return answer('paid');
@@ -321,3 +360,34 @@ export function classifyReply(text, today) {
   if (date || !committed || REPLY.vague.test(t)) return answer('vague');
   return answer('unclear');
 }
+
+// --- The owner's commands (the owner speaks about the buyer, so these are not the buyer's words) ------
+
+const CAME = 'vandhuduchu|vanthuduchu|vandhuchu|vanthuchu|vandhiduchu|vandhachu|vanduchu|vandhiruchu|vanthiruchu|received|came';
+const OWNER_PAID = new RegExp([
+  '\\b(?:pay|settle|clear) pann?itt?(?:aaru|aru|aar|ar|aanga|anga|aange)\\b', '\\bpaid\\b',
+  '\\bkudu(?:th|thth|tth)(?:u|i)tt?(?:aaru|aru|aar|aanga|anga)\\b',
+  '\\b(?:received|got) (?:the |full )?payment\\b', `\\b(?:payment|panam|kaasu|money|amount) (?:\\w+ )?(?:${CAME})\\b`,
+].join('|'));
+const NOT_PAID = /\b(?:not|never|illa|illai|nahi|yet|t|baakki|pending|balance|due|varala|pannala|half|part|partly|partial|paadhi|aadha)\b/;
+const OWNER_RESUME = /\b(?:resume|unpause)\b|\bstart calling\b/;
+const CALL_AGAIN = /\bthirumba call (?:pannu|pannunga|panna aarambi\w*)\b/; // also a chase, unless calls are off
+const OWNER_PAUSE = new RegExp([
+  '\\bpause\\b', '\\bcalls? (?:niruthu|niruththu|nirutthu|niruthunga|niruththunga)\\b', '\\bhold (?:the |all )?calls\\b',
+  '\\b(?:stop|don t|do not|dont) call(?:ing)?\\b', `\\bcall (?:${TA_DONT}|vendaam|vendam|venaam)\\b`,
+].join('|'));
+const CALL_REQUEST = /\bcall (?:pannu|pannunga|panni|karo|him|her|them)\b/;
+
+// { type: 'markPaid' | 'resumeCalls' | 'pauseCalls', contact } or null; contact is null when no saved one is named.
+// A note that gives an amount or a bill date and asks for a call is a chase, as before, whatever else it says; so is a
+// pause said with a call request. "Thirumba call pannu" resumes only a buyer whose calls are off; otherwise it is a chase.
+export function findOwnerCommand(text, contacts, today) {
+  const t = normalise(text);
+  if ((parseAmount(text) || findDate(text, today, 'past')) && CALL_REQUEST.test(t)) return null;
+  const contact = findContact(text, contacts);
+  if (OWNER_PAID.test(t) && !NOT_PAID.test(t)) return { type: 'markPaid', contact };
+  if (OWNER_RESUME.test(t) || (CALL_AGAIN.test(t) && (contact?.paused || contact?.doNotCall))) return { type: 'resumeCalls', contact };
+  return OWNER_PAUSE.test(t) && !CALL_REQUEST.test(t) ? { type: 'pauseCalls', contact } : null;
+}
+
+export const asksForCall = (text) => CALL_REQUEST.test(normalise(text));

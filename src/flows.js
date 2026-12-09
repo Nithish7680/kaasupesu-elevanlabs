@@ -4,7 +4,7 @@
 import { ownerLines, ownerNextStep, buyerLine, rupees, dayMonth, monthDay } from './lines.js';
 import {
   INTENTS, extractOwnerNote, findContact, findDate, classifyConfirm, classifyReply, parseAmount,
-  soundAlike, matchChoice, digitsIn, groupDigits, daysBetween, isPlausiblePromise,
+  soundAlike, matchChoice, digitsIn, groupDigits, daysBetween, isPlausiblePromise, asksNotToCall, findOwnerCommand, asksForCall,
 } from './parse.js';
 
 export const LEGAL_DAYS = 45;
@@ -28,10 +28,11 @@ function emptyDraft() {
 }
 
 export function initialOwnerState() {
-  return { step: 'idle', draft: emptyDraft(), failures: 0, textBoxRequired: false };
+  return { step: 'idle', draft: emptyDraft(), failures: 0, textBoxRequired: false, command: null };
 }
 
 // input: { kind: 'utterance', text, source: 'speech' | 'text', extracted? } or { kind: 'silence' }
+// ctx: { contacts, owner, today, bills }; bills (default none) are needed only to mark one paid.
 export function ownerStep(state, input, ctx) {
   const text = String(input.text ?? '').trim();
   if (input.kind === 'silence' || !text) return failedRecording(state);
@@ -43,6 +44,8 @@ export function ownerStep(state, input, ctx) {
     case 'choosingAmount': return onAmountChoice(live, said, ctx);
     case 'confirming': return onReadBackAnswer(live, said, ctx);
     case 'correcting': return onCorrection(live, said, ctx);
+    case 'choosingBill': return onBillChoice(live, said, ctx);
+    case 'confirmingCommand': return onCommandAnswer(live, said, ctx);
     default: return onNote(live, said, ctx);
   }
 }
@@ -56,6 +59,8 @@ function failedRecording(state) {
 }
 
 function onNote(state, input, ctx) {
+  const command = findOwnerCommand(input.text, ctx.contacts, ctx.today);
+  if (command) return startCommand({ ...state, draft: emptyDraft() }, command, ctx); // a half-made note is dropped
   const base = state.step === 'ready' ? emptyDraft() : state.draft;
   const draft = mergeFields(base, readFields(input, ctx), input.source);
   return askNext({ ...state, draft }, ctx);
@@ -194,6 +199,7 @@ function onReadBackAnswer(state, input, ctx) {
   const bill = {
     id: `b-${d.contactId}-${d.billDate}`, contactId: d.contactId, amount: d.amount, billDate: d.billDate,
     promisedDate: null, paid: false, disputed: false, language: view.language, calls: [],
+    paidDate: null, paidSource: null, promises: [], complaint: null,
   };
   return result({ ...state, step: 'ready' }, [ownerLines.calling(view.contactName)], [{ type: 'billReady', bill }]);
 }
@@ -203,6 +209,67 @@ function onCorrection(state, input, ctx) {
   if (!hasChanged(draft, state.draft)) return result(state, [ownerLines.whatToChange()]);
   return askNext({ ...state, draft }, ctx);
 }
+
+// --- The owner's commands: mark a bill paid, pause or resume calls. Read by the rules only. ----------
+
+const openBills = (contactId, ctx) => (ctx.bills ?? []).filter((b) => b.contactId === contactId && !b.paid);
+const contactById = (id, ctx) => ctx.contacts.find((c) => c.id === id);
+const afterCommand = (state) => ({ ...state, step: 'idle', command: null });
+
+function startCommand(state, { type, contact }, ctx) {
+  const idle = afterCommand(state);
+  if (!contact) return result(idle, [ownerLines.commandNoContact()]);
+  if (type === 'resumeCalls' && contact.doNotCall) return result(idle, [ownerLines.askedNotToCall(contact)]);
+  if (type !== 'markPaid') return confirmCommand(idle, { type, contactId: contact.id }, ctx);
+  const open = openBills(contact.id, ctx);
+  if (!open.length) return result(idle, [ownerLines.noOpenBill(contact.name)]);
+  if (open.length === 1) return confirmCommand(idle, { type, contactId: contact.id, billId: open[0].id }, ctx);
+  const command = { type, contactId: contact.id, billIds: open.map((b) => b.id) };
+  return result({ ...idle, step: 'choosingBill', command }, [ownerLines.whichBill(contact.name, open)]);
+}
+
+const confirmCommand = (state, command, ctx) => result({ ...state, step: 'confirmingCommand', command }, [commandReadBack(command, ctx)]);
+
+function commandReadBack(command, ctx) {
+  const contact = contactById(command.contactId, ctx);
+  if (command.type === 'pauseCalls') return ownerLines.confirmPause(contact.name);
+  if (command.type === 'resumeCalls') return ownerLines.confirmResume(contact.name);
+  const bill = ctx.bills.find((b) => b.id === command.billId);
+  return ownerLines.confirmPaid(contact.business, bill.amount, bill.billDate);
+}
+
+// The owner names the bill by its amount or its date; "illa" cancels; anything else asks again.
+function onBillChoice(state, input, ctx) {
+  const { contactId, billIds } = state.command;
+  const open = openBills(contactId, ctx).filter((b) => billIds.includes(b.id));
+  const amount = parseAmount(input.text)?.value;
+  const date = findDate(input.text, ctx.today, 'past');
+  const picked = amount || date ? open.filter((b) => (!amount || b.amount === amount) && (!date || b.billDate === date)) : [];
+  if (picked.length === 1) return confirmCommand(state, { type: 'markPaid', contactId, billId: picked[0].id }, ctx);
+  if (classifyConfirm(input.text) === 'no') return result(afterCommand(state), [ownerLines.commandCancelled()]);
+  return result(state, [ownerLines.whichBill(contactById(contactId, ctx).name, open)]);
+}
+
+// As at the read-back, "hmm" is asked again and a no cancels. Saying the same command again is a yes: "Priya-ku call
+// panna vendaam" holds a no-word, and would otherwise cancel the pause it asks for. Asking for a call ("call pannu" holds
+// a yes-word) is not a yes to a pause or a paid mark: it is asked again.
+function onCommandAnswer(state, input, ctx) {
+  const { command } = state;
+  const again = findOwnerCommand(input.text, ctx.contacts, ctx.today);
+  const restated = again?.type === command.type && again.contact?.id === command.contactId;
+  const contrary = command.type !== 'resumeCalls' && asksForCall(input.text);
+  const answer = restated ? 'yes' : (contrary ? 'unclear' : classifyConfirm(input.text));
+  if (answer === 'no') return result(afterCommand(state), [ownerLines.commandCancelled()]);
+  if (answer !== 'yes') return result(state, [commandReadBack(command, ctx)]);
+  const [line, event] = COMMAND_DONE[command.type](contactById(command.contactId, ctx), command, ctx.today);
+  return result(afterCommand(state), [line], [event]);
+}
+
+const COMMAND_DONE = {
+  pauseCalls: (c) => [ownerLines.callsPaused(c.name), { type: 'pauseCalls', contactId: c.id }],
+  resumeCalls: (c) => [ownerLines.callsResumed(c.name), { type: 'resumeCalls', contactId: c.id }],
+  markPaid: (c, { billId }, today) => [ownerLines.markedPaid(c.business), { type: 'markPaid', billId, paidDate: today, source: 'owner' }],
+};
 
 // --- The call -------------------------------------------------------------------------------------
 
@@ -242,6 +309,9 @@ export function callStep(state, input, ctx) {
   const text = String(input.text ?? '').trim();
   if (input.kind === 'silence' || !text) return onSilence(state, input.at, say);
   const live = { ...state, silences: 0 }; // only silences in a row end the call
+  // "Don't call me again" ends the call in any phase, whatever a model labels it: at "When should I call back?" it
+  // would otherwise be stored and said back as the time.
+  if (asksNotToCall(text)) return stopCalling(live, classifyReply(text, ctx.today), text, input.at, say);
   switch (state.phase) {
     case 'awaitBillOffer': return onBillOffer(live, text, say);
     case 'awaitPaidReference': return endCall({ ...live, reference: clip(text) }, [say('willTellOwner'), say('thanks')]);
@@ -261,7 +331,7 @@ function onSilence(state, at, say) {
   return endCall({ ...state, silences, outcome: 'unclear', keyMoment: moment('No answer', at) }, [say('callBackLater')]);
 }
 
-// The model proposes a label; code checks it against the seven and re-resolves the date itself.
+// The model proposes a label; code checks it against the eight and re-resolves the date itself.
 function readReply(input, today) {
   const model = input.classified;
   if (!model || !INTENTS.includes(model.intent)) return classifyReply(input.text, today);
@@ -297,12 +367,21 @@ function onDateAnswer(state, input, today, say) {
       return { state: { ...next, phase: 'awaitCallbackTime', outcome: 'call_later', keyMoment: moment('Call later', at) }, replies: [say('askWhenLater')] };
     case 'wrong_person':
       return { state: { ...next, phase: 'awaitPaymentContact', outcome: 'wrong_person', keyMoment: moment('Wrong person', at) }, replies: [say('wrongPerson')] };
+    case 'stop_calling': return stopCalling(next, reading, input.text, at, say);
     default: {
       const unclear = state.unclear + 1;
       if (unclear < MAX_UNCLEAR) return { state: { ...next, unclear }, replies: [say('notCaught')] };
       return endCall({ ...next, unclear, outcome: 'unclear', keyMoment: moment('Unclear', at) }, [say('callBackLater')]);
     }
   }
+}
+
+// An apology, a word that the owner will be told, and the end of the call. It overrides an earlier outcome; a date
+// already promised stays in the state, so the bill keeps it.
+function stopCalling(state, reading, text, at, say) {
+  const reason = clip(reading.reason) || clip(text);
+  const stopped = { ...state, tone: reading.tone, outcome: 'stop_calling', reason, keyMoment: moment('Asked not to call', at) };
+  return endCall(stopped, [say('stopCalling'), say('thanks')]);
 }
 
 // Never send the bill without a clear yes.
@@ -338,13 +417,19 @@ export function summarizeCall(state, ctx) {
   };
 }
 
+// record.date (the call's ISO day) dates a promise or a buyer's "paid"; a Round 2 record has none.
 export function applyCallOutcome(bill, state, record) {
+  const promise = state.promisedDate ? [{ date: state.promisedDate, madeOn: record.date ?? null }] : [];
+  const buyerPaid = state.outcome === 'paid' && !bill.paid; // an earlier "paid", the owner's included, is kept
   return {
     ...bill,
-    promisedDate: state.outcome === 'promised' ? state.promisedDate : bill.promisedDate,
+    promisedDate: state.promisedDate ?? bill.promisedDate,
     paid: bill.paid || state.outcome === 'paid',
     disputed: bill.disputed || state.outcome === 'dispute',
     calls: [...bill.calls, record],
+    promises: [...(bill.promises ?? []), ...promise],
+    paidDate: buyerPaid ? record.date ?? null : bill.paidDate ?? null,
+    paidSource: buyerPaid ? 'buyer' : bill.paidSource ?? null,
   };
 }
 

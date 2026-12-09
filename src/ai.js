@@ -42,6 +42,7 @@ intent, exactly one of:
 - dispute: complains about the goods or the bill
 - call_later: asks to be called at another time
 - wrong_person: says they don't handle payments
+- stop_calling: asks not to be called again
 - unclear: anything else
 date_text: the payment date the buyer said, in English words or digits, for example "30 November" or "30th" ('' if none).
 reason: for dispute, the complaint in a few English words; for call_later, when to call, in English letters; otherwise ''.

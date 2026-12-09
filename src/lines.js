@@ -18,14 +18,17 @@ export const CONTACTS = Object.freeze([
   Object.freeze({
     id: 'ramesh', name: 'Ramesh', business: 'Sharma Garments', city: 'Delhi', language: 'hi', phone: '',
     callName: 'Ramesh ji', ownerRef: 'Ramesh sir', pronoun: 'he', aliases: ['ramesh', 'sharma garments', 'sharma'],
+    paused: false, doNotCall: false,
   }),
   Object.freeze({
     id: 'priya', name: 'Priya', business: 'Kovai Stores', city: 'Coimbatore', language: 'ta', phone: '',
     callName: 'Priya madam', ownerRef: 'Priya madam', pronoun: 'she', aliases: ['priya', 'kovai stores', 'kovai'],
+    paused: false, doNotCall: false,
   }),
   Object.freeze({
     id: 'john', name: 'John', business: 'Metro Retail', city: 'Bengaluru', language: 'en', phone: '',
     callName: 'John', ownerRef: 'John sir', pronoun: 'he', aliases: ['john', 'metro retail', 'metro'],
+    paused: false, doNotCall: false,
   }),
 ]);
 
@@ -33,10 +36,12 @@ export const BILLS = Object.freeze([
   Object.freeze({
     id: 'b-priya', contactId: 'priya', amount: 25000, billDate: '2026-10-20', promisedDate: '2026-11-15',
     paid: false, disputed: false, language: null, calls: [],
+    paidDate: null, paidSource: null, promises: Object.freeze([Object.freeze({ date: '2026-11-15', madeOn: null })]), complaint: null,
   }),
   Object.freeze({
     id: 'b-john', contactId: 'john', amount: 18000, billDate: '2026-09-15', promisedDate: null,
     paid: false, disputed: false, language: null, calls: [],
+    paidDate: null, paidSource: null, promises: Object.freeze([]), complaint: null,
   }),
 ]);
 
@@ -51,11 +56,15 @@ export const SAMPLE_REPLIES = Object.freeze({
   en: ["I'll pay by the 30th", 'Next week, maybe', 'We already paid', 'The goods were damaged',
     "I'm in a meeting, call me later", "I don't handle payments"],
 });
+// The buyer asks not to be called again: the eighth reply type, kept apart so the six above keep their order.
+export const SAMPLE_STOP_REPLIES = Object.freeze({
+  hi: ['mujhe dobara call mat karna'], ta: ['inime call pannaadheenga'], en: ["Please don't call me again"],
+});
 export const SAMPLE_YES_NO = Object.freeze({ hi: ['haan, bhej do', 'nahi'], ta: ['seri, anuppunga', 'vendaam'], en: ['Yes, send it', 'No'] });
 
 export const INTENT_LABELS = Object.freeze({
   promised: 'Promised', vague: 'No date given', paid: 'Says paid', dispute: 'Dispute',
-  call_later: 'Call later', wrong_person: 'Wrong person', unclear: 'Unclear',
+  call_later: 'Call later', wrong_person: 'Wrong person', unclear: 'Unclear', stop_calling: 'Asked not to call',
 });
 
 // --- Formatting -----------------------------------------------------------------------------------
@@ -172,7 +181,10 @@ const forVoice = (text, lang) => speakDates(speakAmounts(text, lang), lang);
 // reaches the screen or the browser's voice. Warm by default: a polite reminder to a customer the owner wants to
 // keep; gentle about a missed promise, calm for the law, cheerful when the buyer commits.
 export const VOICE_TONES = Object.freeze(['warmly', 'gently', 'calmly', 'cheerfully']);
-const TONE_BY_KEY = Object.freeze({ missedPromise: 'gently', legal: 'calmly', confirmPromise: 'cheerfully', thanks: 'cheerfully', calling: 'cheerfully' });
+const TONE_BY_KEY = Object.freeze({
+  missedPromise: 'gently', legal: 'calmly', confirmPromise: 'cheerfully', thanks: 'cheerfully', calling: 'cheerfully',
+  stopCalling: 'gently',
+});
 const toneOf = (key) => TONE_BY_KEY[key] ?? 'warmly';
 
 // --- Lines to the owner (Tanglish on screen, Tamil script for a Tamil voice) -------------------------
@@ -203,7 +215,19 @@ const VOICE_NOTES = {
     `${v.ref} அக்கவுண்ட்ஸ் பாக்கறது இல்லன்னு ${said[1]}. சரியான ஆள் யாருன்னு கேட்டிருக்கேன்.`),
   unclear: (v) => ownerLine('voiceNote', `${v.ref} kitta sariya pesa mudiyala. Aprom thirumba call pannren.`,
     `${v.ref} கிட்ட சரியா பேச முடியல. அப்புறம் திரும்ப கால் பண்றேன்.`),
+  stop_calling: (v, said) => ownerLine('voiceNote', `${v.ref} inime call panna vendaam-nu ${said[0]}. Ini naan call panna maatten.`,
+    `${v.ref} இனிமே கால் பண்ண வேண்டாம்னு ${said[1]}. இனி நான் கால் பண்ண மாட்டேன்.`),
 };
+
+// "₹25,000-aa, ₹12,000-aa"; two bills of one amount are told apart by their dates.
+function billChoices(bills, lang) {
+  const tied = (b) => bills.filter((other) => other.amount === b.amount).length > 1;
+  const ta = lang === 'ta';
+  return bills.map((b) => {
+    if (tied(b)) return `${ta ? `${rupees(b.amount)} ரூபாய்` : `₹${rupees(b.amount)}`} ${monthDay(b.billDate)} ${ta ? 'பில்லா' : 'bill-aa'}`;
+    return ta ? `${rupees(b.amount)} ரூபாயா` : `₹${rupees(b.amount)}-aa`;
+  }).join(', ');
+}
 
 export const ownerLines = {
   greeting: () => ownerLine('greeting', 'Vanakkam! Yaar kitta baakki irukku? Mic-a pidichu pesunga, illa type pannunga.',
@@ -229,6 +253,32 @@ export const ownerLines = {
     speak: { lang: 'ta-IN', text: `${spokenDigits(groups)}, சரியா?`, tone: toneOf('readDigits') }, fallback: `${spokenDigits(groups)}, sariyaa?`,
   }),
   calling: (name) => ownerLine('calling', `Seri, ${name}-ku call pannren.`, `சரி, ${name}-க்கு கால் பண்றேன்.`),
+  // The owner's commands: mark a bill paid, pause or resume calls. Each is read back and needs a yes.
+  confirmPaid: (business, amount, billDate) => ownerLine(
+    'confirmPaid',
+    `${business}, ₹${rupees(amount)}, ${monthDay(billDate)} bill. Paid-nu mark pannattuma?`,
+    `${business}, ${rupees(amount)} ரூபாய், ${monthDay(billDate)} பில். பே ஆயிடுச்சுன்னு மார்க் பண்ணட்டுமா?`,
+  ),
+  markedPaid: (business) => ownerLine('markedPaid', `Seri, ${business} bill paid-nu mark pannitten.`,
+    `சரி, ${business} பில் பே ஆயிடுச்சுன்னு மார்க் பண்ணிட்டேன்.`),
+  noOpenBill: (name) => ownerLine('noOpenBill', `${name}-ku baakki bill edhuvum illa.`, `${name}-க்கு பாக்கி பில் எதுவும் இல்ல.`),
+  whichBill: (name, bills) => ownerLine('whichBill', `${name}-oda endha bill? ${billChoices(bills, 'en')}?`,
+    `${name}-ஓட எந்த பில்? ${billChoices(bills, 'ta')}?`),
+  confirmPause: (name) => ownerLine('confirmPause', `${name}-ku calls pause pannattuma?`, `${name}-க்கு கால்ஸ் pause பண்ணட்டுமா?`),
+  callsPaused: (name) => ownerLine('callsPaused', `Seri, ${name}-ku calls pause pannitten.`, `சரி, ${name}-க்கு கால்ஸ் pause பண்ணிட்டேன்.`),
+  confirmResume: (name) => ownerLine('confirmResume', `${name}-ku thirumba call panna aarambikkattuma?`,
+    `${name}-க்கு திரும்ப கால் பண்ண ஆரம்பிக்கட்டுமா?`),
+  callsResumed: (name) => ownerLine('callsResumed', `Seri, ${name}-ku calls thirumba on pannitten.`,
+    `சரி, ${name}-க்கு கால்ஸ் திரும்ப ஆன் பண்ணிட்டேன்.`),
+  commandCancelled: () => ownerLine('commandCancelled', 'Seri, edhuvum maaththala.', 'சரி, எதுவும் மாத்தல.'),
+  askedNotToCall: (c) => { // the owner asks to resume calls to a buyer who asked not to be called
+    const [said, saidTa] = SAID[c.pronoun] ?? SAID.they;
+    const ref = c.ownerRef ?? c.name;
+    return ownerLine('askedNotToCall', `${ref} inime call panna vendaam-nu ${said}. Neenga nerla pesunga.`,
+      `${ref} இனிமே கால் பண்ண வேண்டாம்னு ${saidTa}. நீங்க நேர்ல பேசுங்க.`);
+  },
+  commandNoContact: () => ownerLine('commandNoContact', 'Yaarunu puriyala. Peyar-oda thirumba sollunga.',
+    'யாருன்னு புரியல. பேரோட திரும்ப சொல்லுங்க.'),
   voiceNote: (outcome, v) => VOICE_NOTES[outcome](v, SAID[v.pronoun] ?? SAID.they),
 };
 
@@ -240,6 +290,7 @@ const NEXT_STEPS = {
   call_later: (v) => `${v.when ? capitalise(v.when) : 'Aprom'} thirumba call.`,
   wrong_person: () => 'Sariyaana aal kidaichadhum thirumba call.',
   unclear: () => 'Aprom thirumba call.',
+  stop_calling: (v) => `Neenga ${v.ref} kitta nerla pesunga.`,
 };
 export const ownerNextStep = (outcome, v) => NEXT_STEPS[outcome](v);
 
@@ -327,6 +378,11 @@ const BUYER = {
     en: () => "I'll call back later.",
     hi: () => 'हम बाद में कॉल करेंगे।',
     ta: () => 'அப்புறம் கால் பண்றேன்.',
+  },
+  stopCalling: {
+    en: (v) => `Sorry for the trouble. I'll tell ${v.owner}, and we won't call you again.`,
+    hi: (v) => `परेशानी के लिए माफ़ कीजिए। ${v.owner} को बता दिया जाएगा, और हम आपको दोबारा कॉल नहीं करेंगे।`,
+    ta: (v) => `தொந்தரவுக்கு மன்னிக்கவும். ${v.owner}-கிட்ட சொல்லிடறேன், இனிமே கால் பண்ண மாட்டோம்.`,
   },
   thanks: {
     en: (v) => `Thank you, ${v.callName}.`,
