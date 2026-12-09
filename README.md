@@ -37,7 +37,30 @@ owner's (Owner chat and Bills) and the buyer's (KaasuPesu's call and the WhatsAp
 4. **Bills.** On the owner's Bills tab, "Call again" on Priya's missed promise rings the buyer's phone in Tamil. John's 66-day-old bill gets the line about
    the MSME law's 45-day limit.
 
-Today is fixed at 20 November 2026, so the demo is the same on every run. A reload resets everything.
+The demo starts on 20 November 2026, so it is the same on every run.
+
+### After the first call
+
+These parts follow the Round 1 idea after the first call. They work with no keys.
+
+5. **Move the date.** Under the story, "Next day" and "+1 week" move the demo's date. "Reset demo" goes back to the
+   start.
+6. **Follow-ups.** KaasuPesu calls again by itself after a missed promise, at a callback time, or when a bill
+   passes 45 days. The buyer's phone shows the tag "Automatic follow-up" and the reason. It makes one call at a time and at
+   most three automatic calls for a bill. It never calls on page load. The owner makes the first call to a buyer.
+7. **"Don't call me again."** On the buyer's phone, tap the sample reply that asks not to be called again (in
+   Hindi, *"mujhe dobara call mat karna"*). KaasuPesu says sorry, ends the call and tells the owner. After that, it
+   does not call that buyer again.
+8. **The owner's controls.** On Bills: "Mark paid", "Pause calls" and "Resume calls". In Owner chat, say it:
+   *"John pay pannittaaru"*, then *"Aamaa"*. KaasuPesu reads back each command and waits for a yes.
+9. **Interest and the complaint.** A bill past 45 days shows an interest estimate under the MSME law. The
+   interest is compound, with monthly rests, at three times the RBI Bank Rate. When the calls fail, "Complaint draft" opens a
+   draft for the MSME ODR portal. The owner can approve the draft. Nothing is filed.
+10. **UPI.** On Bills, type the supplier's UPI ID. The "Pay now" button in the WhatsApp bill then becomes a
+    `upi://pay` link for the bill's amount.
+11. **Numbers.** The top of Bills shows the unpaid amount, the average days to payment and the promises kept.
+
+The browser keeps the bills, the date and the UPI ID after a reload. Press "Reset demo" before you show the demo.
 
 ## Where the AI is
 
@@ -45,8 +68,9 @@ The AI hears and understands people. The code decides what happens next. KaasuPe
 
 - **Understanding.** GPT (`gpt-6-luna`) reads the owner's Tanglish note: who to call, how much, the bill date and
   the calling language. It also labels each reply from the buyer: promised, vague, paid, dispute, call later, wrong
-  person or unclear, with the date and the tone. The requests are built in [src/ai.js](src/ai.js).
-- **Checking.** The code accepts only those seven labels and works out every date again itself. A "promise"
+  person, unclear or "don't call me again", with the date and the tone. The requests are built in
+  [src/ai.js](src/ai.js).
+- **Checking.** The code accepts only those eight labels and works out every date again itself. A "promise"
   without a date it can resolve counts as vague. If the AI fails or no key is set, the built-in rules in
   [src/parse.js](src/parse.js) take over.
 - **Speaking.** Every line KaasuPesu says is a fixed string per language in [src/lines.js](src/lines.js), spoken
@@ -98,6 +122,9 @@ All of them are optional: the app starts and works with none, and `docker compos
 | `HOST` | The address the server listens on | `127.0.0.1` with `npm start`; `0.0.0.0` in the Docker image |
 | `PORT` | The port the server listens on | `8787` |
 | `SMOKE_PORT` | The port `npm run smoke` uses for its own server; read from the shell | `8797` |
+| `CHECK_PORT` | The port `npm run check` uses for its own server (from the shell) | `8796` |
+| `PLAYWRIGHT_CORE` | Where `npm run check` finds playwright-core (from the shell) | The copy in npm's npx cache |
+| `CHROME_BIN` | Where `npm run check` finds a headless Chromium (from the shell) | Playwright's cached headless shell |
 
 ## Docs
 

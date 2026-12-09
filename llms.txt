@@ -23,8 +23,11 @@ the decisions, the open assumptions and the verification log. The spec is the Ac
 - [src/lines.js](src/lines.js): seed data and every line KaasuPesu says, per language
 - [src/ai.js](src/ai.js): OpenAI, Wispr Flow and ElevenLabs request builders and response readers
 - [src/audio.js](src/audio.js): the 16 kHz WAV encoder for Wispr
+- [src/followups.js](src/followups.js): which bills KaasuPesu calls again by itself, and the guard before every call
+- [src/interest.js](src/interest.js) and [src/complaint.js](src/complaint.js): the MSME interest estimate and the ODR complaint draft
+- [src/store.js](src/store.js), [src/upi.js](src/upi.js), [src/stats.js](src/stats.js), [src/actions.js](src/actions.js): saved data, the UPI link, the numbers, the owner's actions
 - [server.js](server.js): local server; holds the keys and forwards the AI routes
-- [public/app.js](public/app.js): the screen, the microphone and playback
+- [public/app.js](public/app.js) and [public/ui/](public/ui/): the screen, the microphone, playback, the demo date and saved data
 - [docker-compose.yml](docker-compose.yml): starts the app with one command, `docker compose up`, with no keys
 - [Dockerfile](Dockerfile): Node 22 and the app's files; no install step, because there are no dependencies
 
@@ -33,3 +36,4 @@ the decisions, the open assumptions and the verification log. The spec is the Ac
 - [test/logic.test.js](test/logic.test.js): the conversation tests; every line quoted in the spec is a fixture
 - [test/ai.test.js](test/ai.test.js): request and response tests for OpenAI, Wispr and ElevenLabs
 - [scripts/smoke.js](scripts/smoke.js): the live check of the keyed path (needs keys)
+- [scripts/check-demo.mjs](scripts/check-demo.mjs): `npm run check`, the scripted demo and the Round 3 steps in a headless browser

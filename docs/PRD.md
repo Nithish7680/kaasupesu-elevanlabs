@@ -38,7 +38,7 @@ passing check is marked as not yet run.
 | ID | Requirement | Checked by |
 |---|---|---|
 | C1 | Open in the buyer's language, in the supplier's name, as an automated assistant | `Ramesh: opening, promise repeated, bill offered and sent on a yes` |
-| C2 | Label each reply with one of seven intents: promised, vague, paid, dispute, call_later, wrong_person, unclear | `labels each sample buyer reply from the prompt, in Hindi, Tamil and English` |
+| C2 | Label each reply with one of eight intents: promised, vague, paid, dispute, call_later, wrong_person, unclear, stop_calling | `labels each sample buyer reply from the prompt, in Hindi, Tamil and English` |
 | C3 | A promise is repeated ("So, 30 November") and the bill is offered; it is sent only on a clear yes | `no bill is sent without a clear yes`, `a negated "send it" never sends the bill` |
 | C4 | Vague: ask once for a date, then log "no date" | `a vague reply is asked for a date once, then logged as no date` |
 | C5 | Paid: ask for the date and the reference | `paid asks for the date and the reference` |
@@ -54,6 +54,20 @@ passing check is marked as not yet run.
 |---|---|---|
 | A1 | A Tanglish summary card (intent, date or reason, tone, next step) and voice note; "Promise at 0:42" replays that moment | `Ramesh: opening, ...` (voice note text, key moment) |
 | A2 | Bills show Waiting, Promised, Missed, Past 45 days, Disputed or Paid | `status chips follow the bill` |
+
+**After the first call (Round 3)**
+
+| ID | Requirement | Checked by |
+|---|---|---|
+| F1 | When a promise is missed, a callback is due or a bill passes 45 days, KaasuPesu calls again by itself: one call at a time, at most three automatic calls for a bill, never on page load | `followUpDue ...`, `dueFollowUps ...`, and `npm run check` ("an automatic follow-up to Priya, then one to Ramesh") |
+| F2 | A paused buyer, a buyer who asked not to be called, and a paid or disputed bill get no call | `mayCall ...`, and `npm run check` ("with Priya and Ramesh paused, a week later no call has started") |
+| F3 | A buyer who asks not to be called again gets an apology, the call ends, and the owner is told | `asked not to call, KaasuPesu apologises, says it will tell the owner, and ends the call` |
+| F4 | The owner marks a bill paid, and pauses or resumes calls, by a button or by voice with a read-back and a yes | `the owner marks a bill paid by voice: a read-back, a yes, then one event`, `the owner pauses calls to a buyer by voice` |
+| F5 | A bill past 45 days shows the MSME interest estimate: compound, with monthly rests, at three times the RBI Bank Rate | `interest starts the day after 45 days from the bill date`, `compound with monthly rests over more than one full month` |
+| F6 | When the calls fail, a complaint draft for the MSME ODR portal is ready for the owner to approve. Nothing is filed. | `ready when the law covers the owner, the bill is past the limit and two calls have failed`, `the draft text says it awaits approval and that nothing has been filed` |
+| F7 | With the supplier's UPI ID set, the bill's "Pay now" is a `upi://pay` link | `upiLink builds the upi://pay link with every parameter in order` |
+| F8 | The bills, the date and the UPI ID survive a reload. Bad saved data starts the demo again. | `a save loads back as the same data, from a string or from an object`, `fromSaved never throws, whatever it is given` |
+| F9 | Bills shows the unpaid amount, the average days to payment and the promises kept | `billStats splits every promise into kept, missed or open` |
 
 **When speech goes wrong**
 
@@ -78,8 +92,8 @@ passing check is marked as not yet run.
 
 ## Out of scope for the prototype
 
-Real phone calls and WhatsApp sends, the interest calculation, the government ODR complaint, saving data (a reload
-resets everything), sign-in, and more than one owner.
+Real phone calls, WhatsApp sends, the ODR complaint on the portal, a check of UPI payments, sign-in, and more
+than one owner.
 
 ## Assumptions and open questions
 

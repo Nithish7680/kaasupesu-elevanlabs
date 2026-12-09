@@ -9,7 +9,7 @@
    browser or a network. The screen and the server only move data in and out.
 2. **A model never writes what KaasuPesu says.** Every line is a fixed string per language in `src/lines.js`.
    Models only read and label what people say.
-3. **Code has the last word.** A model's label is checked against the seven intents and its dates are resolved
+3. **Code has the last word.** A model's label is checked against the eight intents and its dates are resolved
    again by code, so a model can't record a promise the buyer didn't make.
 4. **Every AI part is optional.** With no keys, the app runs on browser speech and built-in rules. When a
    provider fails, the rules read the text, the browser's voice speaks, or the owner is asked to type.
@@ -43,6 +43,14 @@ flowchart LR
 | `src/flows.js` | The two conversations: `ownerStep` and `callStep` take a state and one input and return a new state and the lines to say | `test/logic.test.js` |
 | `src/ai.js` | Builds OpenAI, Wispr and ElevenLabs requests, reads and validates their answers | `test/ai.test.js` |
 | `src/audio.js` | Encodes 16 kHz mono PCM16 WAV for Wispr | `test/audio.test.js` |
+| `src/followups.js` | Which bills KaasuPesu calls again by itself, and `mayCall`, the one guard before every call | `test/followups.test.js` |
+| `src/stats.js` | The numbers on Bills: the unpaid amount, average days to pay, promises kept | `test/stats.test.js` |
+| `src/interest.js` | The MSME interest estimate and the RBI Bank Rate history | `test/interest.test.js` |
+| `src/complaint.js` | When a complaint is ready, and the draft for the MSME ODR portal | `test/complaint.test.js` |
+| `src/upi.js` | Checks a UPI ID and builds the `upi://pay` link | `test/upi.test.js` |
+| `src/store.js` | The saved data: what is written, and the checks on load | `test/store.test.js` |
+| `src/actions.js` | The owner's actions on a bill or a buyer: mark paid, pause, "don't call me again" | `test/actions.test.js` |
+| `public/app.js`, `public/ui/` | The screen: the two phones, the demo date, the follow-up queue, the browser storage | `npm run check` (`scripts/check-demo.mjs`) |
 | `server.js` | Serves six allowlisted files, holds the keys, forwards the four AI routes | curl checks in the verification log |
 | `public/app.js` | Renders the three screens, records the mic, plays speech, keeps app state | headless browser runs in the verification log |
 
@@ -111,13 +119,15 @@ The owner's side moves through `idle`, `collecting` (asks only for what is missi
 
 | Thing | Fields |
 |---|---|
-| Contact | `id`, `name`, `business`, `city`, `language` (hi, ta, en), `phone`, `callName`, `ownerRef`, `pronoun`, `aliases` |
-| Bill | `id`, `contactId`, `amount`, `billDate`, `promisedDate`, `paid`, `disputed`, `language`, `calls` |
-| Call record | `time`, `turns` (each with `who`, the line or text, and `at`, seconds into the call), `summary` (`intent`, `detail`, `tone`, `nextStep`, `keyMoment`, `voiceNote`) |
+| Contact | `id`, `name`, `business`, `city`, `language` (hi, ta, en), `phone`, `callName`, `ownerRef`, `pronoun`, `aliases`, `paused`, `doNotCall` |
+| Bill | `id`, `contactId`, `amount`, `billDate`, `promisedDate`, `paid`, `disputed`, `language`, `calls`, `paidDate`, `paidSource`, `promises` (each `date`, `madeOn`), `complaint` |
+| Call record | `time`, `turns` (each with `who`, the line or text, and `at`, seconds into the call), `summary` (`intent`, `detail`, `tone`, `nextStep`, `keyMoment`, `voiceNote`), `date`, `outcome`, `promisedDate`, `auto` |
 
 App state is never changed in place: each step returns a new object, and the screen swaps it in and re-renders.
-Only the microphone handles and the speech queue are mutable. Nothing is saved; a reload resets to the seed data,
-and today is pinned to 20 November 2026.
+Only the microphone handles and the speech queue are mutable. The demo starts on 20 November 2026, and the screen
+keeps its own date, which the owner moves with "Next day" and "+1 week". The browser's storage keeps the date, the
+bills, the contacts and the UPI ID (`src/store.js`, version 1). On load the code checks the saved data, and it
+starts again from the seed data when a check fails. "Reset demo" clears the saved data.
 
 ## Security
 
@@ -126,7 +136,12 @@ and today is pinned to 20 November 2026.
   address is answered: a judge may open the port by IP. The Docker image listens on 0.0.0.0 and never has a key:
   `docker-compose.yml` passes none, and `.dockerignore` keeps `.env` out of the image.
 - Keys live in `.env` on the server. `/api/config` returns three booleans; the browser never sees a key.
-- Only six files are served. `.env`, `server.js` and `src/ai.js` answer 404.
+- Only the files in the server's `STATIC` list are served: the page, its scripts in `public/ui/`, and the `src/`
+  modules the page imports. A test follows every import from `public/app.js` and fails when a file is not served.
+  `.env`, `server.js` and `src/ai.js` answer 404.
+- Text from the browser's storage goes through checks in `src/store.js`. The checks are types, ISO dates, known
+  outcomes, a valid UPI ID, and a length limit on each text. The `upi://pay` link is built only from a
+  checked UPI ID, and every value in it is percent-encoded.
 - Every input is checked: JSON up to 16 KB, audio up to 5 MB and must be WAV, text up to 2,000 characters,
   `lang` against an allowlist with `Object.hasOwn`, and the context question cut to 300 characters.
 - Responses carry a Content-Security-Policy, `nosniff`, `no-referrer` and `no-store`. Provider calls time out
@@ -149,6 +164,9 @@ and today is pinned to 20 November 2026.
 | A recording under one second, or an empty transcript | "Sariya kekkala, innoru thadava sollunga."; after two, a text box |
 | Two unclear replies or two silences on a call | "I'll call back later", logged as unclear |
 | A model labels a reply "promised" without a date code can resolve | Treated as vague; no promise is recorded |
+| The saved data does not pass the checks on load | The demo starts from the seed data, and a short note says so |
+| The browser does not keep data | The demo works, and a short note says that a reload starts again |
+| A call is due for a paused buyer, a buyer who asked not to be called, or a paid or disputed bill | No call starts. One line tells the owner why. |
 
 ## Known limits
 

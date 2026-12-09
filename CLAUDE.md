@@ -144,6 +144,8 @@ complete build of the Round 1 idea (`docs/round1.md`, Activities 1 and 3), not o
 
 ### Plan (fixed 8 Dec; the owner asked for speed, so the plan is ours and the owner reviews the result)
 
+Step 1 is done (9 Dec). All nine items below are on the `round3` branch, and the Verification log has the checks.
+
 Step 1 is everything the Round 1 idea promises that needs no key, no account and no internet. Each item is off
 the scripted demo's path, so the Round 2 demo still runs as it did.
 
@@ -205,11 +207,13 @@ buyer's screen on a second device, sign-in. The research for it is in `notes/rou
 | OpenAI, Wispr and ElevenLabs request builders and readers | `src/ai.js` | Pure, tested without network. |
 | 16 kHz WAV for Wispr | `src/audio.js` | Pure encoder; the browser resamples its recording and this writes the file. |
 | Live check of the keyed path | `scripts/smoke.js` | `npm run smoke`; needs the keys in `.env`. |
+| Browser check of the demo | `scripts/check-demo.mjs`, `check-page.mjs`, `check-round3.mjs` | `npm run check`: the scripted demo and the Round 3 steps in headless Chromium at 1328x741 and 375 px, with no keys. Needs playwright-core and a headless Chromium on the machine (`PLAYWRIGHT_CORE`, `CHROME_BIN`). |
+| Round 3 logic | `src/followups.js`, `src/stats.js`, `src/interest.js`, `src/complaint.js`, `src/upi.js`, `src/store.js`, `src/actions.js` | Pure, tested in Node: follow-ups and the call guard, the numbers, the MSME interest, the complaint draft, the UPI link, the saved data, the owner's actions. |
 | Local server | `server.js` | Node built-ins only. Listens on `HOST` (127.0.0.1 by default). Keys never reach the browser. |
 | Live link's AI routes | `api/ai.js`, `vercel.json`, `.vercelignore` | One Vercel Function (Web `fetch` signature) for config, voice and reading, with keys from the Vercel project's Environment Variables. Repeats `server.js`'s HTTP glue on purpose, so `server.js` and the Docker image stay unchanged; both share `src/ai.js`. |
 | Container | `Dockerfile`, `docker-compose.yml`, `.dockerignore` | Node 22 and the app's files, no install step. Listens on 0.0.0.0 and never gets keys. |
 | Pitch deck (local only) | `deck/` (ignored by git): `deck.html`, `render.mjs`, `textcheck.py` | HTML printed to PDF by headless Chromium in IBM Plex Sans. `render.mjs` checks the ASD-STE100 rules; `textcheck.py` reads the PDF as pypdf does. |
-| Screen | `public/index.html`, `public/app.js`, `public/fonts/` | Vanilla JS; imports the same `src/` modules the tests use. One self-hosted font (OFL). |
+| Screen | `public/index.html`, `public/app.js`, `public/ui/`, `public/fonts/` | Vanilla JS; imports the same `src/` modules the tests use. `public/ui/` holds the views, the voice queue, the themes and the saved data. One self-hosted font (OFL). |
 | Logo (not served) | `brand/` | A coin with a speech tail and a drawn ₹, in two colourways: SVG (mark, lockup, favicon) and transparent PNGs. Not in the image or the Vercel build, so it can't affect `docker compose up`. |
 
 Two paths:
@@ -222,7 +226,7 @@ Two paths:
   the owner, or the buyer's language and English, with the contact names and the last question as context).
   ElevenLabs Eleven v4 (`eleven_v4`) speaks, with a voice made for calls in each language and a tone tag on each line. OpenAI `gpt-6-luna` (Chat Completions, reasoning effort `none`, strict JSON
   schema) reads the owner's note and labels the buyer's reply. Each key turns on its own part. Code re-checks every
-  label against the seven intents and re-resolves every date; any error, refusal or unreadable answer falls back
+  label against the eight intents and re-resolves every date; any error, refusal or unreadable answer falls back
   to the rules, and a failed voice falls back to the browser's.
 
 Docs, one job each: `docs/PRD.md` (what and why; each requirement names its test), `docs/ARCHITECTURE.md` (how it
@@ -414,8 +418,8 @@ decisions and the verification log instead of copying them.
 
 ## Out of scope for the prototype
 
-Real phone calls and WhatsApp sends, the interest calculation, the ODR complaint, saving data (a reload resets
-everything), sign-in, and more than one owner.
+Real phone calls, WhatsApp sends, the ODR complaint on the portal, a check of UPI payments, sign-in, and more
+than one owner. Round 3 added the interest estimate, the complaint draft and saved data.
 
 ## Assumptions to check
 
@@ -453,6 +457,7 @@ npm test                                     # no install step: there are no dep
 npm start                                    # http://localhost:8787 (listens on 127.0.0.1)
 docker compose up                            # as the judges run it: http://localhost:8787, never with keys
 npm run smoke                                # with keys: one live call to each AI route
+npm run check                                # the scripted demo and the Round 3 steps in headless Chromium
 ```
 
 Copy `.env.example` to `.env` and add `OPENAI_API_KEY`, `ELEVENLABS_API_KEY` and `WISPR_API_KEY` to turn on the AI path.
@@ -460,6 +465,21 @@ Copy `.env.example` to `.env` and add `OPENAI_API_KEY`, `ELEVENLABS_API_KEY` and
 ## Verification log
 
 Record what was run, when, and the result. Newest first.
+
+- 2026-12-09, Round 3 step 1 on `round3`. Agents built it in two waves, and the orchestrator checked it.
+  - `npm test`: **311/311** pass.
+  - `npm run check`: **64/64** pass at 1328x741 and 375 px, with zero console errors, page errors and failed
+    requests. The 64 checks hold the 36 checks of the scripted Round 2 demo and the Round 3 steps.
+  - The Round 3 steps: the numbers row, interest on John's bill and none on Ramesh's, Mark paid, pause, a week
+    with no call, the complaint draft and its approval, resume, two automatic follow-ups with their tags, a bad
+    and a good UPI ID, a reload that keeps the data, Reset demo, "John pay pannittaaru", "inime call
+    pannaadheenga", the UPI limit line, and storage that refuses.
+  - Docker: on a fresh clone of `round3` with no `.env`, `docker compose up` serves the page at `localhost` and by
+    IP. `/api/config` is all false, and every new module answers 200.
+  - No key, no key-shaped string and no event name is in a changed file.
+  - The RBI Bank Rate history in `src/interest.js` comes from six RBI circulars on rbi.org.in (read 9 Dec).
+  - Not checked: real voices with the follow-up queue, owner commands in Tamil script, and the new Hindi, Tamil
+    and Tanglish lines (they need a native speaker). `main` and GitHub did not change.
 
 - 2026-11-30, submitted at 9:53 pm (the form shows "Checking"): GitHub, asked without signing in, says the repo is
   public with main at `6059036`, tagged `round2-submitted`; YouTube's oEmbed answers 200 for the video;
