@@ -1,12 +1,13 @@
 // The KaasuPesu screen: owner chat, call simulator and bills. Vanilla JS over the same pure modules the tests
 // drive (src/flows.js). App data is never mutated: update() swaps in a new object and re-renders.
-// Device handles (microphone, recorder), the dictation timer and the speech queue are the only mutable pieces, by
-// necessity.
+// Device handles (microphone, recorder), the dictation timer, the speech queue, the text kept in the two boxes and
+// the count of demo resets are the only mutable pieces, by necessity. The demo keeps its own date, app.today: it
+// starts at TODAY and moves only by the demo controls, never by the system clock.
 import {
   TODAY, OWNER, CONTACTS, BILLS, OWNER_SCRIPT, SAMPLE_REPLIES, SAMPLE_YES_NO, INTENT_LABELS,
   ownerLines, rupees, dayMonth, shortDate,
 } from '/src/lines.js';
-import { daysBetween } from '/src/parse.js';
+import { daysBetween, addDays } from '/src/parse.js';
 import { WAV_RATE, encodeWav } from '/src/audio.js';
 import {
   initialOwnerState, ownerStep, startCall, callStep, summarizeCall, billStatus, applyCallOutcome, formatOffset,
@@ -24,6 +25,7 @@ const ASKED_MAX_CHARS = 300; // the server's limit for the question sent to Wisp
 const FREE_TEXT_STEPS = new Set(['idle', 'collecting', 'correcting', 'ready']);
 const SAMPLES_BY_PHASE = { awaitDate: SAMPLE_REPLIES, awaitBillOffer: SAMPLE_YES_NO };
 const LANGUAGE_LABEL = { hi: 'Hindi', ta: 'Tamil', en: 'English' };
+const WEEK_DAYS = 7; // what the "+1 week" demo control adds
 
 const $stage = document.getElementById('stage');
 const $owner = document.getElementById('owner-screen');
@@ -35,27 +37,39 @@ const $ownerSub = document.getElementById('owner-sub');
 const $steps = document.getElementById('steps');
 // The five steps of the story, beside the phones, so a viewer always knows where the demo is.
 const STORY = ['The owner speaks a note', 'KaasuPesu reads it back', 'KaasuPesu calls the buyer', 'The bill goes on WhatsApp', 'The owner gets the summary'];
-const LOCK_DATE = new Date(`${TODAY}T12:00:00`).toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long' });
+const lockDate = (iso) => new Date(`${iso}T12:00:00`).toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long' });
 const STACKED = window.matchMedia('(max-width: 819px)'); // the two phones stack on a narrow screen
 const $mode = document.getElementById('mode');
 const $sound = document.getElementById('sound');
 const $toast = document.getElementById('toast');
 const $waNotice = document.getElementById('wa-notice');
 const $tabs = document.querySelectorAll('[data-tab]');
+const $demoDate = document.getElementById('demo-date');
+const $dayNext = document.getElementById('day-next');
+const $weekNext = document.getElementById('week-next');
+const $demoReset = document.getElementById('demo-reset');
 
-let app = {
-  tab: 'owner',
-  config: { stt: false, tts: false, llm: false },
-  sound: true,
-  busy: false,
-  listening: null,
-  contacts: CONTACTS,
-  bills: BILLS,
-  chat: [{ who: 'bot', line: ownerLines.greeting() }],
-  owner: initialOwnerState(),
-  call: null,
-  openBill: null,
-};
+// Where the demo starts, and where "Reset demo" brings it back to.
+function startState() {
+  return {
+    tab: 'owner',
+    config: { stt: false, tts: false, llm: false },
+    sound: true,
+    busy: false,
+    listening: null,
+    today: TODAY,
+    contacts: CONTACTS,
+    bills: BILLS,
+    chat: [{ who: 'bot', line: ownerLines.greeting() }],
+    owner: initialOwnerState(),
+    call: null,
+    openBill: null,
+  };
+}
+
+let app = startState();
+let demoRun = 0; // goes up on "Reset demo", so a reply, a recording or a voice line from before the reset is dropped
+let drafts = { owner: '', buyer: '' }; // what is in each text box, put back after every render
 
 function update(patch) {
   app = { ...app, ...patch };
@@ -74,8 +88,10 @@ const chip = (action, value, label) => `<button type="button" class="chip" data-
 
 function callClock() {
   const time = new Date().toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit', hour12: true });
-  return `${shortDate(TODAY)}, ${time.toLowerCase()}`;
+  return `${shortDate(app.today)}, ${time.toLowerCase()}`;
 }
+
+const longDate = (iso) => `${shortDate(iso)} ${iso.slice(0, 4)}`;
 
 let toastTimer = null;
 function notice(message) {
@@ -131,12 +147,14 @@ const ttsCache = new Map();
 // Eleven v4 takes one to five seconds a line, so every line's audio is asked for at once and played in turn: the next
 // line is ready while this one plays.
 function speakAll(lines) {
+  const run = demoRun;
   if (app.sound && app.config.tts) {
     for (const line of lines) {
       if (line?.speak) ttsUrl(line.speak).catch((err) => console.warn('ElevenLabs voice not ready:', err.message));
     }
   }
-  for (const line of lines) speechQueue = speechQueue.then(() => speakLine(line));
+  // A line still waiting when "Reset demo" is pressed is not spoken.
+  for (const line of lines) speechQueue = speechQueue.then(() => (run === demoRun ? speakLine(line) : undefined));
   return speechQueue;
 }
 
@@ -257,8 +275,14 @@ function startListening(target) {
 }
 
 async function openRecorder() {
+  const run = demoRun;
   try {
-    mic.stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    if (run !== demoRun) {
+      stream.getTracks().forEach((track) => track.stop()); // "Reset demo" came while the browser asked for the mic
+      return;
+    }
+    mic.stream = stream;
     mic.recorder = new MediaRecorder(mic.stream);
     mic.recorder.ondataavailable = (event) => {
       if (event.data.size) mic.chunks = [...mic.chunks, event.data];
@@ -345,7 +369,9 @@ async function stopListening() {
   const { target } = mic;
   if (!target || mic.stopping) return; // a second Stop tap or release must not run this twice
   mic.stopping = true;
+  const run = demoRun;
   await mic.ready;
+  if (run !== demoRun) return; // "Reset demo" dropped this recording
   const heldMs = performance.now() - mic.startedAt;
   let text = '';
   let audioUrl = null;
@@ -364,6 +390,7 @@ async function stopListening() {
     await stopRecognition();
     text = heldMs >= MIN_RECORDING_MS ? mic.transcript : '';
   }
+  if (run !== demoRun) return;
   resetMic();
   if (target === 'owner') await ownerSays(text, 'speech', audioUrl);
   else await buyerSays(text, 'speech', audioUrl);
@@ -379,15 +406,17 @@ async function ownerSays(raw, source, audioUrl = null) {
     return;
   }
   update({ chat: [...app.chat, { who: 'owner', text, source, audioUrl }], busy: true });
+  const run = demoRun;
   const extracted = app.config.llm && FREE_TEXT_STEPS.has(app.owner.step)
     ? await tryPost('/api/extract', { text, contacts: app.contacts.map((c) => ({ name: c.name, business: c.business })) })
     : null;
+  if (run !== demoRun) return; // "Reset demo" came while GPT was reading
   update({ busy: false });
   applyOwner({ kind: 'utterance', text, source, extracted });
 }
 
 function applyOwner(input) {
-  const { state, replies, events } = ownerStep(app.owner, input, { contacts: app.contacts, owner: OWNER, today: TODAY });
+  const { state, replies, events } = ownerStep(app.owner, input, { contacts: app.contacts, owner: OWNER, today: app.today });
   const created = events.filter((e) => e.type === 'contactCreated').map((e) => e.contact);
   const fresh = events.find((e) => e.type === 'billReady')?.bill ?? null;
   // Chasing the same bill again keeps its calls and promise; only the amount and call language update.
@@ -417,11 +446,13 @@ function beginCall(billId) {
   }
   const bill = billById(billId);
   const contact = contactById(bill.contactId);
-  const { state, replies } = startCall({ bill, contact, owner: OWNER, today: TODAY });
+  const { state, replies } = startCall({ bill, contact, owner: OWNER, today: app.today });
   const call = {
     billId, contactId: contact.id, state, startedAt: performance.now(), callTime: callClock(),
     turns: replies.map((line) => ({ who: 'agent', line, at: 0 })), summary: null, callIndex: null,
+    date: app.today, auto: false,
   };
+  drafts = { ...drafts, buyer: '' }; // a new call starts with an empty reply box
   update({ call, chat: [...app.chat, { who: 'note', text: `Calling ${contact.name} (${contact.business})…` }] });
   moveCursor('buyer');
   if (STACKED.matches) $buyerPhone.scrollIntoView({ block: 'start' });
@@ -445,14 +476,16 @@ async function buyerSays(raw, source, audioUrl = null) {
   }
   const asked = [...call.turns].reverse().find((turn) => turn.who === 'agent')?.line.gloss ?? '';
   update({ call: { ...call, turns: [...call.turns, { who: 'buyer', text, at, audioUrl, source }] }, busy: true });
+  const run = demoRun;
   const classified = app.config.llm && call.state.phase === 'awaitDate' ? await tryPost('/api/classify', { text, asked }) : null;
+  if (run !== demoRun) return; // "Reset demo" came while GPT was reading
   update({ busy: false });
   applyCall({ kind: 'reply', text, at, classified });
 }
 
 function applyCall(input) {
   const { call } = app;
-  const ctx = { bill: billById(call.billId), contact: contactById(call.contactId), owner: OWNER, today: TODAY };
+  const ctx = { bill: billById(call.billId), contact: contactById(call.contactId), owner: OWNER, today: app.today };
   const { state, replies } = callStep(call.state, input, ctx);
   const at = elapsed(call);
   const silent = input.kind === 'silence' ? [{ who: 'buyer', text: '(no answer)', at: input.at, silent: true }] : [];
@@ -468,7 +501,11 @@ function applyCall(input) {
 
 function finishCall(call, ctx, replies) {
   const summary = summarizeCall(call.state, ctx);
-  const record = { time: call.callTime, turns: call.turns, summary };
+  // date, outcome, promisedDate and auto are for what comes next (follow-ups, numbers); nothing reads them yet.
+  const record = {
+    time: call.callTime, turns: call.turns, summary,
+    date: call.date, outcome: call.state.outcome ?? 'unclear', promisedDate: call.state.promisedDate ?? null, auto: call.auto,
+  };
   const bills = app.bills.map((b) => (b.id === call.billId ? applyCallOutcome(b, call.state, record) : b));
   const callIndex = bills.find((b) => b.id === call.billId).calls.length - 1;
   update({
@@ -477,7 +514,8 @@ function finishCall(call, ctx, replies) {
     chat: [...app.chat, { who: 'summary', billId: call.billId, callIndex }, { who: 'bot', line: summary.voiceNote }],
   });
   moveCursor('owner');
-  speakAll(replies).then(() => speakAll([summary.voiceNote]));
+  const run = demoRun;
+  speakAll(replies).then(() => (run === demoRun ? speakAll([summary.voiceNote]) : undefined));
 }
 
 function turnsFor(scope, billId, callIndex) {
@@ -497,6 +535,9 @@ function playMoment(billId, callIndex) {
 
 function render() {
   const focusedForm = document.activeElement?.closest?.('form')?.dataset.form;
+  const caret = caretIn(document.activeElement);
+  drafts = readDrafts();
+  $demoDate.textContent = longDate(app.today);
   $tabs.forEach((tab) => tab.setAttribute('aria-selected', String(tab.dataset.tab === app.tab)));
   const { stt, tts, llm } = app.config;
   const keyNote = llm ? '' : ' · OpenAI key not set'; // so a judge running without keys sees why it's the rules
@@ -511,7 +552,27 @@ function render() {
   $owner.innerHTML = app.tab === 'bills' ? renderBills() : renderOwner();
   $buyer.innerHTML = renderBuyer();
   document.querySelectorAll('.chat, .call-scroll').forEach((list) => { list.scrollTop = list.scrollHeight; });
-  if (focusedForm) document.querySelector(`form[data-form="${focusedForm}"] input`)?.focus();
+  restoreBoxes(focusedForm, caret);
+}
+
+// render() rebuilds both phones, which would empty their text boxes. What is typed there is read first and put back
+// after, with the caret where it was. A box that is not on screen (Bills, or no call) keeps its text for later.
+const boxOf = (form) => document.querySelector(`form[data-form="${form}"] input`);
+const caretIn = (el) => (el?.matches?.('form[data-form] input') ? { start: el.selectionStart, end: el.selectionEnd } : null);
+
+function readDrafts() {
+  return { owner: boxOf('owner')?.value ?? drafts.owner, buyer: boxOf('buyer')?.value ?? drafts.buyer };
+}
+
+function restoreBoxes(focusedForm, caret) {
+  for (const [form, text] of Object.entries(drafts)) {
+    const box = boxOf(form);
+    if (box) box.value = text;
+  }
+  const focused = focusedForm ? boxOf(focusedForm) : null;
+  if (!focused) return;
+  focused.focus();
+  if (caret) focused.setSelectionRange(caret.start, caret.end);
 }
 
 function renderOwner() {
@@ -611,7 +672,7 @@ function renderBuyer() {
   if (!call) {
     return `<div class="lock">
       <p class="lock-time">${esc(clockNow())}</p>
-      <p class="lock-date">${esc(LOCK_DATE)}</p>
+      <p class="lock-date">${esc(lockDate(app.today))}</p>
       <p class="lock-note"><strong>No call yet.</strong> KaasuPesu rings the buyer here when the owner confirms a bill in Owner chat, or presses Call on Bills.</p>
     </div>`;
   }
@@ -664,7 +725,7 @@ function renderBills() {
 
 function renderBill(bill) {
   const contact = contactById(bill.contactId);
-  const status = billStatus(bill, TODAY);
+  const status = billStatus(bill, app.today);
   const open = app.openBill === bill.id;
   const promised = bill.promisedDate ? ` · promised ${dayMonth(bill.promisedDate)}` : '';
   const calledBefore = bill.calls.length > 0 || Boolean(bill.promisedDate);
@@ -677,7 +738,7 @@ function renderBill(bill) {
       <div><strong>${esc(contact.name)}</strong> · ${esc(contact.business)}</div>
       <span class="status s-${status.toLowerCase().replace(/\s+/g, '-')}">${esc(status)}</span>
     </header>
-    <p><span class="amt">₹${rupees(bill.amount)}</span> <span class="meta">billed ${dayMonth(bill.billDate)} · ${daysBetween(bill.billDate, TODAY)} days${promised}</span></p>
+    <p><span class="amt">₹${rupees(bill.amount)}</span> <span class="meta">billed ${dayMonth(bill.billDate)} · ${daysBetween(bill.billDate, app.today)} days${promised}</span></p>
     <div class="row">
       <button type="button" data-action="call-bill" data-bill="${esc(bill.id)}">${calledBefore ? 'Call again' : 'Call'}</button>
       ${toggle}
@@ -776,6 +837,47 @@ $sound.addEventListener('click', () => {
   if (app.sound && 'speechSynthesis' in window) speechSynthesis.cancel();
   update({ sound: !app.sound });
 });
+
+// The demo's date moves only between calls, so a call never changes its date half-way. Moving it changes what Bills
+// shows (a passed promise reads Missed, an old bill Past 45 days); it starts no call.
+function moveDate(days) {
+  if (app.call && !app.call.state.ended) {
+    notice('Finish the current call first.');
+    return;
+  }
+  if (app.busy) return;
+  update({ today: addDays(app.today, days) });
+}
+
+// "Reset demo" while a microphone is live: stop it and send nothing.
+function dropMic() {
+  if (!mic.target) return;
+  mic.recognition?.abort();
+  if (mic.recorder?.state === 'recording') mic.recorder.stop();
+  mic.stream?.getTracks().forEach((track) => track.stop());
+  Object.assign(mic, { target: null, stopping: false, stream: null, recorder: null, chunks: [], recognition: null, transcript: '' });
+}
+
+// Back to the start without a reload, so the voices already fetched stay in memory. The keys found at load, the
+// sound setting and the theme stay as they are.
+function resetDemo() {
+  demoRun += 1;
+  dropMic();
+  if ('speechSynthesis' in window) speechSynthesis.cancel();
+  clearTimeout(dictation.timer);
+  dictation.form = null;
+  clearTimeout(waNoticeTimer);
+  $waNotice.classList.remove('show');
+  clearTimeout(toastTimer);
+  $toast.hidden = true;
+  drafts = { owner: '', buyer: '' };
+  for (const box of document.querySelectorAll('form[data-form] input')) box.value = '';
+  update({ ...startState(), config: app.config, sound: app.sound });
+}
+
+$dayNext.addEventListener('click', () => moveDate(1));
+$weekNext.addEventListener('click', () => moveDate(WEEK_DAYS));
+$demoReset.addEventListener('click', resetDemo);
 
 // Fit the wide layout to the window, as browser zoom would: it is laid out for a window of about 1560 by 990 px,
 // and a laptop screen is smaller, so it scales down (to 75% on a 1322 by 746 window). Narrow windows stack the

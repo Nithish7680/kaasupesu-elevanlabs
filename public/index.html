@@ -104,7 +104,9 @@
   .steps li.now::before { border-color: var(--page); }
   .meta { display: flex; flex-direction: column; gap: 3px; font: 0.74rem var(--mono); color: var(--page-muted); }
   .meta-row { display: flex; gap: 14px; align-items: baseline; flex-wrap: wrap; }
-  #sound { border: 0; background: none; padding: 0; font: inherit; color: var(--page-ink); cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
+  #sound, .demo-controls button { border: 0; background: none; padding: 0; font: inherit; color: var(--page-ink); cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
+  /* The demo's date controls: quiet links after a "demo" label, as the quick inputs in the phones have. */
+  .demo-controls::before { content: "demo"; }
 
   /* The two devices, tablet-sized so a viewer can read both conversations */
   .stage { display: grid; grid-template-columns: repeat(2, minmax(0, 520px)); justify-content: center; align-items: start; gap: 28px; }
@@ -271,7 +273,8 @@
     <ol class="steps" id="steps" aria-label="Where the demo is"></ol>
     <div class="meta">
       <span id="mode"></span>
-      <div class="meta-row"><span>Today: 20 Nov 2026</span><button type="button" id="sound" aria-pressed="true">Sound on</button></div>
+      <div class="meta-row"><span>Today: <span id="demo-date" aria-live="polite">20 Nov 2026</span></span><button type="button" id="sound" aria-pressed="true">Sound on</button></div>
+      <div class="meta-row demo-controls" role="group" aria-label="Demo date"><button type="button" id="day-next">Next day</button><button type="button" id="week-next">+1 week</button><button type="button" id="demo-reset">Reset demo</button></div>
       <span>prototype · calls and WhatsApp are simulated</span>
     </div>
   </aside>
