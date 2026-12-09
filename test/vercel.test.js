@@ -144,3 +144,41 @@ test('vercel.json sends the AI routes to the function; .vercelignore keeps serve
   assert.ok(ignore.includes('!/api') && ignore.includes('!/package.json'));
   assert.ok(!ignore.some((l) => l.startsWith('!') && /server\.js|\.env/.test(l)));
 });
+
+// The live link serves the repo's own folders as they are (outputDirectory '.'), so /src/*.js is a file there;
+// the screen's files under public/ are reached only through a rewrite.
+const IMPORT = /(?:^|[\s;])(?:import|export)\s(?:[^'"]*?\sfrom\s*)?['"]([^'"]+)['"]/g;
+const importsOf = (source, from) => [...source.matchAll(IMPORT)].map((m) => new URL(m[1], `http://page${from}`).pathname);
+
+function fileOnLiveLink(url, rewrites) {
+  for (const { source, destination } of rewrites) {
+    const names = [...source.matchAll(/:(\w+)/g)].map((m) => m[1]);
+    const match = new RegExp(`^${source.replace(/:\w+/g, '([^/]+)')}$`).exec(url);
+    if (match) return names.reduce((dest, name, i) => dest.replace(`:${name}`, match[i + 1]), destination).slice(1);
+  }
+  return url.startsWith('/src/') ? url.slice(1) : null;
+}
+
+test('vercel.json reaches every module the page imports, the screen modules under public/ui through one rewrite', () => {
+  const config = JSON.parse(readFileSync(new URL('../vercel.json', import.meta.url), 'utf8'));
+  assert.ok(config.rewrites.some((r) => r.source === '/ui/:file' && r.destination === '/public/ui/:file'));
+  const seen = new Set();
+  const unreachable = [];
+  const queue = ['/app.js'];
+  while (queue.length) {
+    const url = queue.shift();
+    if (seen.has(url)) continue;
+    seen.add(url);
+    const file = fileOnLiveLink(url, config.rewrites);
+    let source = null;
+    try {
+      source = file ? readFileSync(new URL(`../${file}`, import.meta.url), 'utf8') : null;
+    } catch {
+      source = null;
+    }
+    if (source === null) unreachable.push(url);
+    else queue.push(...importsOf(source, url));
+  }
+  assert.deepEqual(unreachable, []);
+  assert.ok(seen.has('/src/flows.js'));
+});

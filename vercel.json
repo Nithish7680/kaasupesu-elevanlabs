@@ -24,6 +24,10 @@
     {
       "source": "/fonts/:file",
       "destination": "/public/fonts/:file"
+    },
+    {
+      "source": "/ui/:file",
+      "destination": "/public/ui/:file"
     }
   ],
   "headers": [

@@ -9,13 +9,16 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { OWNER_SCRIPT } from '../src/lines.js';
+import {
+  STEP_MS, waitText, textOf, focusedForm, typeInto, typeAndSend, expectEqual, expectIncludes, billStatusOf,
+} from './check-page.mjs';
+import { round3Steps } from './check-round3.mjs';
 
 const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const DEFAULT_PORT = 8796;
 const RESERVED_PORT = 8787; // the app's own port: the owner's npm start and the judges' docker compose up
 const PORT_RANGE = { min: 1024, max: 65535 };
 const SERVER_START_MS = 10_000;
-const STEP_MS = 5_000;
 const EXIT = { pass: 0, fail: 1, setup: 2 };
 // The two tools this check borrows; nothing is installed. These are where they are on the owner's Mac.
 const DEFAULT_PLAYWRIGHT = path.join(os.homedir(), '.npm/_npx/a80a913f4f8f2557/node_modules/playwright-core/index.mjs');
@@ -122,32 +125,6 @@ function watchErrors(page) {
   page.on('requestfailed', (req) => errors.push(`failed request: ${req.url()} ${req.failure()?.errorText ?? ''}`));
   page.on('response', (res) => { if (res.status() >= 400) errors.push(`HTTP ${res.status()}: ${res.url()}`); });
   return errors;
-}
-
-// --- Page helpers --------------------------------------------------------------------------------
-
-const waitText = (page, selector, text) => page.locator(selector, { hasText: text }).first().waitFor({ timeout: STEP_MS });
-const textOf = async (page, selector) => (await page.locator(selector).first().textContent({ timeout: STEP_MS }))?.trim() ?? '';
-const focusedForm = (page) => page.evaluate(() => document.activeElement?.closest?.('form')?.dataset.form ?? null);
-
-async function typeInto(page, selector, text) {
-  const box = page.locator(selector);
-  await box.click({ timeout: STEP_MS });
-  await box.pressSequentially(text);
-}
-
-async function typeAndSend(page, selector, text) {
-  await typeInto(page, selector, text);
-  await page.locator(selector).press('Enter');
-}
-
-const fail = (message) => { throw new Error(message); };
-const expectEqual = (actual, expected, what) => actual === expected || fail(`${what}: expected "${expected}", found "${actual}"`);
-const expectIncludes = (actual, part, what) => String(actual).includes(part) || fail(`${what}: "${part}" not in "${actual}"`);
-
-async function billStatusOf(page, name) {
-  await page.locator('[data-tab="bills"]').click();
-  return textOf(page, `#owner-screen article.bill:has(header strong:text-is("${name}")) .status`);
 }
 
 // --- The scripted demo ---------------------------------------------------------------------------
@@ -321,13 +298,19 @@ async function demoAgain(page) {
   return '';
 }
 
+// The Round 3 steps (scripts/check-round3.mjs) go between these: the old checks run as before, with Priya and
+// Ramesh paused before the date moves, so no automatic follow-up starts until the check resumes Priya.
 function dateSteps(page) {
+  const r3 = round3Steps(page);
   return [
     ['a half-typed note in the owner\'s box survives a render', () => ownerDraftKept(page)],
+    ...r3.beforeDates,
     ['"Next day" eleven times takes the date to 1 December: Ramesh\'s bill reads Missed, and no call starts', () => nextDays(page)],
     ['the half-typed note is still there after the date moves and Bills is shown', () => draftAfterMoves(page)],
     ['"+1 week" moves the date seven days', () => weekLater(page)],
+    ...r3.afterWeek,
     ['"Reset demo" brings back 20 November, the two seed bills and an Owner chat with only the greeting', () => resetBack(page)],
+    ...r3.afterReset,
     ['after the reset, "Say the script" reaches the read-back again', () => demoAgain(page)],
   ];
 }

@@ -190,10 +190,31 @@
   .status { font: 700 0.7rem var(--mono); letter-spacing: 0.08em; text-transform: uppercase; white-space: nowrap; color: var(--muted); }
   .s-promised, .s-paid { color: var(--ok); }
   .s-missed, .s-past-45-days, .s-disputed { color: var(--warn); }
+  /* Round 3 on Bills: this demo's numbers, the owner's controls, interest, the complaint draft and the UPI ID */
+  .numbers { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; padding: 2px 0 12px; border-bottom: 1px solid var(--line); flex: none; }
+  .numbers p { margin: 0; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+  .numbers .k { font: 0.7rem var(--mono); color: var(--muted); }
+  .numbers .v { font-weight: 700; font-size: 1.05rem; }
+  .bill .interest { font-size: 0.85rem; color: var(--warn); }
+  .bill .interest .amt { display: inline; font-size: inherit; letter-spacing: 0; line-height: inherit; }
+  .bill .flag { font: 0.75rem var(--mono); color: var(--muted); }
+  .bill .row .ghost { padding: 7px 4px; }
+  .complaint { background: var(--field); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; }
+  .complaint pre { margin: 0; max-height: 320px; overflow-y: auto; white-space: pre-wrap; overflow-wrap: anywhere; font: 0.74rem/1.45 var(--mono); }
+  .complaint .filed { font-weight: 700; }
+  .complaint button { align-self: flex-start; }
+  .upi { display: flex; flex-direction: column; gap: 6px; padding: 4px 0 8px; flex: none; }
+  .upi label { font-size: 0.85rem; color: var(--muted); }
+  .upi input { flex: 1; min-width: 0; padding: 8px 12px; border: 1px solid var(--line); border-radius: 999px; background: var(--field); color: var(--ink); font: 0.9rem var(--mono); }
+  .upi .row button { padding: 8px 16px; border-radius: 999px; }
+  .auto-tag { margin: 4px 0 0; font: 0.75rem var(--mono); color: var(--on-accent); background: var(--accent); border-radius: 999px; padding: 3px 10px; }
+  .caller .auto-tag strong { font-size: inherit; }
+  .save-note { color: var(--page-ink); }
   /* The bill the buyer receives, shaped like a WhatsApp message */
   .wa { align-self: flex-start; max-width: 92%; background: var(--wa); border-radius: 12px 12px 12px 4px; padding: 10px 12px; box-shadow: 0 1px 1px rgb(0 0 0 / 0.08); }
   .wa .muted { color: color-mix(in srgb, var(--ink) 62%, transparent); }
   .wa button:disabled { background: var(--ink); color: var(--bg); border: 0; border-radius: 999px; cursor: default; }
+  .wa .pay { align-self: flex-start; background: var(--ink); color: var(--bg); border-radius: 999px; padding: 10px 14px; font-weight: 650; text-decoration: none; }
   /* The WhatsApp notification that drops in at the top of the buyer's phone when the bill is sent */
   .wa-notice { position: absolute; top: 38px; left: 10px; right: 10px; z-index: 3; display: flex; align-items: center; gap: 12px; background: var(--field); color: var(--ink); border: 1px solid var(--line); border-radius: 16px; padding: 10px 12px; box-shadow: 0 14px 30px -12px rgb(0 0 0 / 0.45); visibility: hidden; opacity: 0; transform: translateY(-140%); }
   .wa-notice.show { visibility: visible; opacity: 1; transform: none; }
@@ -276,6 +297,7 @@
       <div class="meta-row"><span>Today: <span id="demo-date" aria-live="polite">20 Nov 2026</span></span><button type="button" id="sound" aria-pressed="true">Sound on</button></div>
       <div class="meta-row demo-controls" role="group" aria-label="Demo date"><button type="button" id="day-next">Next day</button><button type="button" id="week-next">+1 week</button><button type="button" id="demo-reset">Reset demo</button></div>
       <span>prototype · calls and WhatsApp are simulated</span>
+      <span id="save-note" class="save-note" role="status" hidden></span>
     </div>
   </aside>
   <main class="stage" id="stage">

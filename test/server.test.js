@@ -58,3 +58,32 @@ test('an ElevenLabs key alone turns on only the voice, and the address rule with
   const odd = await fetch('http://127.0.0.1:8794/api/tts', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{"text":"hello","language":"en-IN","tone":"shouting"}' });
   assert.equal(odd.status, 400); // a tone the lines never use is refused before ElevenLabs is asked
 });
+
+// Every `import ... from '...'` and bare `import '...'` in a module, as URL paths resolved against the module's own.
+const IMPORT = /(?:^|[\s;])(?:import|export)\s(?:[^'"]*?\sfrom\s*)?['"]([^'"]+)['"]/g;
+const importsOf = (source, from) => [...source.matchAll(IMPORT)].map((m) => new URL(m[1], `http://page${from}`).pathname);
+
+test('the server serves every module the page imports, directly or through another module', async (t) => {
+  const port = 8797;
+  const child = await start(port);
+  t.after(() => child.kill());
+  const page = await (await fetch(`http://127.0.0.1:${port}/`)).text();
+  const entry = page.match(/<script type="module" src="([^"]+)"/)?.[1];
+  assert.equal(entry, '/app.js');
+  const seen = new Set();
+  const missing = [];
+  const queue = [entry];
+  while (queue.length) {
+    const url = queue.shift();
+    if (seen.has(url)) continue;
+    seen.add(url);
+    const response = await fetch(`http://127.0.0.1:${port}${url}`);
+    if (response.status !== 200 || !response.headers.get('content-type')?.startsWith('text/javascript')) {
+      missing.push(`${url} (${response.status})`);
+      continue;
+    }
+    queue.push(...importsOf(await response.text(), url));
+  }
+  assert.deepEqual(missing, [], `not served: ${missing.join(', ')}`);
+  assert.ok(seen.has('/src/flows.js') && seen.size > 4, `only ${[...seen].join(', ')} were found`);
+});

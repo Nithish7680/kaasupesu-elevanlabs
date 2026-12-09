@@ -1,21 +1,26 @@
 // The KaasuPesu screen: owner chat, call simulator and bills. Vanilla JS over the same pure modules the tests
 // drive (src/flows.js). App data is never mutated: update() swaps in a new object and re-renders.
-// Device handles (microphone, recorder), the dictation timer, the speech queue, the text kept in the two boxes and
-// the count of demo resets are the only mutable pieces, by necessity. The demo keeps its own date, app.today: it
-// starts at TODAY and moves only by the demo controls, never by the system clock.
-import {
-  TODAY, OWNER, CONTACTS, BILLS, OWNER_SCRIPT, SAMPLE_REPLIES, SAMPLE_YES_NO, INTENT_LABELS,
-  ownerLines, rupees, dayMonth, shortDate,
-} from '/src/lines.js';
-import { daysBetween, addDays } from '/src/parse.js';
+// Device handles (microphone, recorder), the dictation timer, the text kept in the two boxes and the count of demo
+// resets are the only mutable pieces here, by necessity. The demo keeps its own date, app.today: it starts at TODAY
+// and moves only by the demo controls, never by the system clock. What the phones show is drawn by the views in
+// public/ui/; the voice, the layout and the themes live there too.
+import { TODAY, OWNER, CONTACTS, BILLS, ownerLines, rupees, dayMonth, shortDate } from '/src/lines.js';
+import { addDays } from '/src/parse.js';
 import { WAV_RATE, encodeWav } from '/src/audio.js';
-import {
-  initialOwnerState, ownerStep, startCall, callStep, summarizeCall, billStatus, applyCallOutcome, formatOffset,
-} from '/src/flows.js';
+import { initialOwnerState, ownerStep, startCall, callStep, summarizeCall, applyCallOutcome } from '/src/flows.js';
+import { mayCall, dueFollowUps, followUpDue } from '/src/followups.js';
+import { markPaid, setPaused, applyContactOutcome } from '/src/actions.js';
+import { isUpiId } from '/src/upi.js';
+import { esc, initials, clockNow } from '/ui/parts.js';
+import { postJson, postAudio } from '/ui/net.js';
+import { connectVoice, speakAll, ttsUrl, playTurns } from '/ui/voice.js';
+import { initLayout, initTheme } from '/ui/theme.js';
+import { renderOwner, renderSteps } from '/ui/owner-view.js';
+import { renderBuyer, buyerLabel } from '/ui/buyer-view.js';
+import { renderBills } from '/ui/bills-view.js';
+import { loadSaved, saveState, clearSaved } from '/ui/save.js';
 
 const MIN_RECORDING_MS = 1000; // a recording under one second counts as a failed one
-const SILENCE_SECONDS = 8; // what the "stay silent" button stands for
-const SPEECH_TIMEOUT_MS = 20000;
 const TOAST_MS = 4000;
 const WA_NOTICE_MS = 6000; // how long the WhatsApp notification stays on the buyer's phone
 const DICTATION_SEND_MS = 800; // Wispr Flow puts its transcript in the box in one go; send it once it has settled
@@ -23,9 +28,22 @@ const DICTATION_SEND_MS = 800; // Wispr Flow puts its transcript in the box in o
 const DICTATED_INPUTS = new Set(['insertFromPaste', 'insertFromDrop', 'insertReplacementText']);
 const ASKED_MAX_CHARS = 300; // the server's limit for the question sent to Wispr as context
 const FREE_TEXT_STEPS = new Set(['idle', 'collecting', 'correcting', 'ready']);
-const SAMPLES_BY_PHASE = { awaitDate: SAMPLE_REPLIES, awaitBillOffer: SAMPLE_YES_NO };
-const LANGUAGE_LABEL = { hi: 'Hindi', ta: 'Tamil', en: 'English' };
 const WEEK_DAYS = 7; // what the "+1 week" demo control adds
+// What is saved in this browser, and what a first visit (or a reset) starts from.
+const SAVED_FIELDS = ['today', 'bills', 'contacts', 'settings'];
+const SEED = Object.freeze({ today: TODAY, bills: BILLS, contacts: CONTACTS, settings: Object.freeze({ upiId: '' }) });
+// Why a call does not start, in one line (the reasons of mayCall in src/followups.js).
+const REFUSALS = {
+  paid: (c) => `Not calling ${c.name}: this bill is paid.`,
+  disputed: (c) => `Not calling ${c.name}: this bill is disputed. Talk to ${c.name} yourself.`,
+  do_not_call: (c) => `Not calling ${c.name}: ${c.name} asked not to be called again.`,
+  paused: (c) => `Not calling ${c.name}: calls to ${c.name} are paused. Resume them on Bills.`,
+};
+const UPI_NOTES = {
+  bad: 'That is not a UPI ID. Write it as name@bank, for example lakshmi.fabrics@okhdfcbank.',
+  saved: 'Saved. The Pay now link in the WhatsApp bill pays this UPI ID.',
+  removed: 'UPI ID removed. The WhatsApp bill shows no link.',
+};
 
 const $stage = document.getElementById('stage');
 const $owner = document.getElementById('owner-screen');
@@ -35,9 +53,6 @@ const $ownerLabel = document.getElementById('owner-label');
 const $buyerLabel = document.getElementById('buyer-label');
 const $ownerSub = document.getElementById('owner-sub');
 const $steps = document.getElementById('steps');
-// The five steps of the story, beside the phones, so a viewer always knows where the demo is.
-const STORY = ['The owner speaks a note', 'KaasuPesu reads it back', 'KaasuPesu calls the buyer', 'The bill goes on WhatsApp', 'The owner gets the summary'];
-const lockDate = (iso) => new Date(`${iso}T12:00:00`).toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long' });
 const STACKED = window.matchMedia('(max-width: 819px)'); // the two phones stack on a narrow screen
 const $mode = document.getElementById('mode');
 const $sound = document.getElementById('sound');
@@ -48,6 +63,7 @@ const $demoDate = document.getElementById('demo-date');
 const $dayNext = document.getElementById('day-next');
 const $weekNext = document.getElementById('week-next');
 const $demoReset = document.getElementById('demo-reset');
+const $saveNote = document.getElementById('save-note');
 
 // Where the demo starts, and where "Reset demo" brings it back to.
 function startState() {
@@ -57,9 +73,12 @@ function startState() {
     sound: true,
     busy: false,
     listening: null,
-    today: TODAY,
-    contacts: CONTACTS,
-    bills: BILLS,
+    today: SEED.today,
+    contacts: SEED.contacts,
+    bills: SEED.bills,
+    settings: SEED.settings,
+    upiNote: null,
+    openComplaint: null,
     chat: [{ who: 'bot', line: ownerLines.greeting() }],
     owner: initialOwnerState(),
     call: null,
@@ -70,21 +89,26 @@ function startState() {
 let app = startState();
 let demoRun = 0; // goes up on "Reset demo", so a reply, a recording or a voice line from before the reset is dropped
 let drafts = { owner: '', buyer: '' }; // what is in each text box, put back after every render
+connectVoice(() => ({ sound: app.sound, tts: app.config.tts, run: demoRun }));
 
+// Every change to the bills, the contacts, the date or the setting is saved; a save that fails leaves a quiet note.
 function update(patch) {
+  const before = app;
   app = { ...app, ...patch };
   render();
+  if (SAVED_FIELDS.some((key) => app[key] !== before[key])) showSaveNote(saveState(app, SEED));
+}
+
+function showSaveNote(note) {
+  $saveNote.textContent = note ?? '';
+  $saveNote.hidden = !note;
 }
 
 // --- Small helpers --------------------------------------------------------------------------------
 
-const ESCAPES = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
-const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (ch) => ESCAPES[ch]);
 const contactById = (id) => app.contacts.find((c) => c.id === id);
 const billById = (id) => app.bills.find((b) => b.id === id);
 const elapsed = (call) => Math.round((performance.now() - call.startedAt) / 1000);
-const glossOf = (line) => (line.gloss && line.gloss !== line.text ? `<span class="gloss">${esc(line.gloss)}</span>` : '');
-const chip = (action, value, label) => `<button type="button" class="chip" data-action="${action}" data-value="${esc(value)}">${esc(label)}</button>`;
 
 function callClock() {
   const time = new Date().toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit', hour12: true });
@@ -116,18 +140,6 @@ function notifyWhatsApp(bill, state) {
   waNoticeTimer = setTimeout(() => { $waNotice.classList.remove('show'); }, WA_NOTICE_MS);
 }
 
-async function postJson(url, body) {
-  const response = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
-  if (!response.ok) throw new Error(`${url} answered ${response.status}`);
-  return response.json();
-}
-
-async function postAudio(url, blob) {
-  const response = await fetch(url, { method: 'POST', headers: { 'Content-Type': blob.type || 'audio/webm' }, body: blob });
-  if (!response.ok) throw new Error(`${url} answered ${response.status}`);
-  return response.json();
-}
-
 // The AI path is optional: any failure here means "use the built-in rules".
 async function tryPost(url, body) {
   try {
@@ -136,119 +148,6 @@ async function tryPost(url, body) {
     console.warn(err.message);
     notice('AI reading unavailable; used the built-in rules.');
     return null;
-  }
-}
-
-// --- Speaking -------------------------------------------------------------------------------------
-
-let speechQueue = Promise.resolve();
-const ttsCache = new Map();
-
-// Eleven v4 takes one to five seconds a line, so every line's audio is asked for at once and played in turn: the next
-// line is ready while this one plays.
-function speakAll(lines) {
-  const run = demoRun;
-  if (app.sound && app.config.tts) {
-    for (const line of lines) {
-      if (line?.speak) ttsUrl(line.speak).catch((err) => console.warn('ElevenLabs voice not ready:', err.message));
-    }
-  }
-  // A line still waiting when "Reset demo" is pressed is not spoken.
-  for (const line of lines) speechQueue = speechQueue.then(() => (run === demoRun ? speakLine(line) : undefined));
-  return speechQueue;
-}
-
-async function speakLine(line, force = false) {
-  if ((!app.sound && !force) || !line?.speak) return;
-  if (app.config.tts) {
-    try {
-      await playUrl(await ttsUrl(line.speak));
-      return;
-    } catch (err) {
-      console.warn('ElevenLabs voice unavailable, using the browser voice:', err.message);
-    }
-  }
-  await browserSpeak(line);
-}
-
-// ElevenLabs answers 429 (concurrent_limit_exceeded) past three requests at once on the owner's plan, so at most two
-// are in flight, in the order the lines will play; a freed slot passes straight to the next line waiting.
-const TTS_MAX_PARALLEL = 2;
-let ttsInFlight = 0;
-const ttsWaiting = [];
-
-function takeTtsSlot() {
-  if (ttsInFlight < TTS_MAX_PARALLEL) {
-    ttsInFlight += 1;
-    return Promise.resolve();
-  }
-  return new Promise((resolve) => ttsWaiting.push(resolve));
-}
-
-function freeTtsSlot() {
-  const next = ttsWaiting.shift();
-  if (next) next();
-  else ttsInFlight -= 1;
-}
-
-// One request per distinct line, shared by everyone waiting for it; a failed one is asked again next time.
-function ttsUrl(speak) {
-  const key = `${speak.lang}|${speak.tone ?? ''}|${speak.text}`;
-  if (!ttsCache.has(key)) {
-    const pending = takeTtsSlot()
-      .then(() => postJson('/api/tts', { text: speak.text, language: speak.lang, tone: speak.tone ?? null }).finally(freeTtsSlot))
-      .then(({ audio, mime }) => `data:${mime};base64,${audio}`);
-    pending.catch(() => ttsCache.delete(key));
-    ttsCache.set(key, pending);
-  }
-  return ttsCache.get(key);
-}
-
-function playUrl(url) {
-  return new Promise((resolve) => {
-    const audio = new Audio(url);
-    audio.onended = resolve;
-    audio.onerror = resolve;
-    audio.play().catch(resolve);
-  });
-}
-
-// Without a voice for the line's language, speak the Roman line (Tanglish, or the English gloss) in en-IN.
-function browserSpeak(line) {
-  return new Promise((resolve) => {
-    if (!('speechSynthesis' in window)) {
-      resolve();
-      return;
-    }
-    const voices = speechSynthesis.getVoices();
-    if (!voices.length) {
-      resolve(); // no voices installed: show the text, don't wait on speech that will never end
-      return;
-    }
-    const lang = line.speak.lang;
-    const native = voices.find((v) => v.lang === lang) ?? voices.find((v) => v.lang?.startsWith(lang.slice(0, 2)));
-    const english = voices.find((v) => v.lang === 'en-IN') ?? voices.find((v) => v.lang?.startsWith('en'));
-    const utterance = new SpeechSynthesisUtterance(native ? line.speak.text : line.fallback);
-    utterance.lang = native ? native.lang : 'en-IN';
-    const voice = native ?? english;
-    if (voice) utterance.voice = voice;
-    const timer = setTimeout(resolve, SPEECH_TIMEOUT_MS);
-    const done = () => {
-      clearTimeout(timer);
-      resolve();
-    };
-    utterance.onend = done;
-    utterance.onerror = done;
-    speechSynthesis.speak(utterance);
-  });
-}
-
-async function playTurns(turns, from) {
-  for (const turn of turns.slice(from)) {
-    if (turn.silent) continue;
-    if (turn.audioUrl) await playUrl(turn.audioUrl);
-    else if (turn.line) await speakLine(turn.line, true);
-    else await browserSpeak({ speak: { lang: 'en-IN', text: turn.text }, fallback: turn.text });
   }
 }
 
@@ -416,16 +315,17 @@ async function ownerSays(raw, source, audioUrl = null) {
 }
 
 function applyOwner(input) {
-  const { state, replies, events } = ownerStep(app.owner, input, { contacts: app.contacts, owner: OWNER, today: app.today });
+  const { state, replies, events } = ownerStep(app.owner, input, { contacts: app.contacts, bills: app.bills, owner: OWNER, today: app.today });
   const created = events.filter((e) => e.type === 'contactCreated').map((e) => e.contact);
+  const command = commandsFrom(events);
   const fresh = events.find((e) => e.type === 'billReady')?.bill ?? null;
   // Chasing the same bill again keeps its calls and promise; only the amount and call language update.
   const existing = fresh ? billById(fresh.id) : null;
   const ready = existing ? { ...existing, amount: fresh.amount, language: fresh.language } : fresh;
   update({
     owner: state,
-    contacts: [...app.contacts, ...created],
-    bills: ready ? [...app.bills.filter((b) => b.id !== ready.id), ready] : app.bills,
+    contacts: command.contacts([...app.contacts, ...created]),
+    bills: command.bills(ready ? [...app.bills.filter((b) => b.id !== ready.id), ready] : app.bills),
     chat: [
       ...app.chat,
       ...created.map((c) => ({ who: 'note', text: `Saved ${c.name} (${c.phone}).` })),
@@ -437,23 +337,45 @@ function applyOwner(input) {
   if (ready) beginCall(ready.id);
 }
 
+// The owner's commands in Owner chat: mark a bill paid, pause or resume KaasuPesu's calls to a buyer.
+function commandsFrom(events) {
+  const paid = new Map(events.filter((e) => e.type === 'markPaid').map((e) => [e.billId, e.paidDate ?? app.today]));
+  const pause = new Map(events.filter((e) => e.type === 'pauseCalls' || e.type === 'resumeCalls').map((e) => [e.contactId, e.type === 'pauseCalls']));
+  return {
+    bills: (bills) => bills.map((b) => (paid.has(b.id) ? markPaid(b, paid.get(b.id), 'owner') : b)),
+    contacts: (contacts) => contacts.map((c) => (pause.has(c.id) ? setPaused(c, pause.get(c.id)) : c)),
+  };
+}
+
 // --- The call -------------------------------------------------------------------------------------
 
-function beginCall(billId) {
+// Every call starts here, the owner's and the automatic ones, and goes through mayCall first.
+// auto: null for the owner's call, or { reason } for an automatic follow-up.
+function beginCall(billId, auto = null) {
   if (app.call && !app.call.state.ended) {
     notice('Finish the current call first.');
     return;
   }
   const bill = billById(billId);
   const contact = contactById(bill.contactId);
+  const verdict = mayCall(contact, bill);
+  if (!verdict.ok) {
+    const text = REFUSALS[verdict.reason](contact);
+    notice(text);
+    update({ chat: [...app.chat, { who: 'note', text }] });
+    return;
+  }
   const { state, replies } = startCall({ bill, contact, owner: OWNER, today: app.today });
   const call = {
     billId, contactId: contact.id, state, startedAt: performance.now(), callTime: callClock(),
     turns: replies.map((line) => ({ who: 'agent', line, at: 0 })), summary: null, callIndex: null,
-    date: app.today, auto: false,
+    date: app.today, auto: Boolean(auto), autoReason: auto?.reason ?? null,
   };
   drafts = { ...drafts, buyer: '' }; // a new call starts with an empty reply box
-  update({ call, chat: [...app.chat, { who: 'note', text: `Calling ${contact.name} (${contact.business})…` }] });
+  clearTimeout(waNoticeTimer);
+  $waNotice.classList.remove('show'); // a notification from an earlier call does not cover this one
+  const calling = `${auto ? 'Automatic follow-up: calling' : 'Calling'} ${contact.name} (${contact.business})…`;
+  update({ call, chat: [...app.chat, { who: 'note', text: calling }] });
   moveCursor('buyer');
   if (STACKED.matches) $buyerPhone.scrollIntoView({ block: 'start' });
   speakAll(replies);
@@ -501,21 +423,51 @@ function applyCall(input) {
 
 function finishCall(call, ctx, replies) {
   const summary = summarizeCall(call.state, ctx);
-  // date, outcome, promisedDate and auto are for what comes next (follow-ups, numbers); nothing reads them yet.
   const record = {
     time: call.callTime, turns: call.turns, summary,
     date: call.date, outcome: call.state.outcome ?? 'unclear', promisedDate: call.state.promisedDate ?? null, auto: call.auto,
   };
   const bills = app.bills.map((b) => (b.id === call.billId ? applyCallOutcome(b, call.state, record) : b));
   const callIndex = bills.find((b) => b.id === call.billId).calls.length - 1;
+  const contacts = app.contacts.map((c) => (c.id === call.contactId ? applyContactOutcome(c, call.state.outcome) : c));
   update({
     call: { ...call, summary, callIndex },
     bills,
+    contacts,
     chat: [...app.chat, { who: 'summary', billId: call.billId, callIndex }, { who: 'bot', line: summary.voiceNote }],
   });
   moveCursor('owner');
   const run = demoRun;
-  speakAll(replies).then(() => (run === demoRun ? speakAll([summary.voiceNote]) : undefined));
+  // The next automatic follow-up, if a date move queued one, rings once the owner has heard this call's voice note.
+  speakAll(replies)
+    .then(() => (run === demoRun ? speakAll([summary.voiceNote]) : undefined))
+    .then(() => (run === demoRun ? nextFollowUp() : undefined));
+}
+
+// --- Automatic follow-ups (Round 3, plan item 2) ---------------------------------------------------
+// Moving the date queues the calls due that day; they start one at a time, each once the call before it has ended.
+// Nothing queues them on load, on a reload or after a reset, so the scripted demo never meets one.
+let followUpQueue = [];
+
+function queueFollowUps() {
+  followUpQueue = dueFollowUps(app.bills, app.contacts, app.today).map(({ bill }) => bill.id);
+  nextFollowUp();
+}
+
+function nextFollowUp() {
+  if (app.busy || (app.call && !app.call.state.ended)) return;
+  while (followUpQueue.length) {
+    const [billId, ...rest] = followUpQueue;
+    followUpQueue = rest;
+    const bill = billById(billId);
+    const contact = bill ? contactById(bill.contactId) : null;
+    // Still due? Since the date moved, the owner may have marked it paid, paused the buyer or called already.
+    const due = contact ? followUpDue(bill, contact, app.today) : null;
+    if (due) {
+      beginCall(billId, due);
+      return;
+    }
+  }
 }
 
 function turnsFor(scope, billId, callIndex) {
@@ -537,6 +489,7 @@ function render() {
   const focusedForm = document.activeElement?.closest?.('form')?.dataset.form;
   const caret = caretIn(document.activeElement);
   drafts = readDrafts();
+  const billsScroll = $owner.querySelector('.list')?.scrollTop ?? 0; // a button on Bills keeps the list where it was
   $demoDate.textContent = longDate(app.today);
   $tabs.forEach((tab) => tab.setAttribute('aria-selected', String(tab.dataset.tab === app.tab)));
   const { stt, tts, llm } = app.config;
@@ -547,11 +500,13 @@ function render() {
   $ownerLabel.textContent = `Owner · ${OWNER.business}, ${OWNER.city}`;
   $ownerSub.textContent = `${OWNER.business} · owner`;
   document.querySelectorAll('[data-clock]').forEach((clock) => { clock.textContent = clockNow(); });
-  $steps.innerHTML = renderSteps(storyStep());
-  $buyerLabel.textContent = buyerLabel();
-  $owner.innerHTML = app.tab === 'bills' ? renderBills() : renderOwner();
-  $buyer.innerHTML = renderBuyer();
+  $steps.innerHTML = renderSteps(app);
+  $buyerLabel.textContent = buyerLabel(app);
+  $owner.innerHTML = app.tab === 'bills' ? renderBills(app) : renderOwner(app);
+  $buyer.innerHTML = renderBuyer(app);
   document.querySelectorAll('.chat, .call-scroll').forEach((list) => { list.scrollTop = list.scrollHeight; });
+  const bills = $owner.querySelector('.list');
+  if (bills) bills.scrollTop = billsScroll;
   restoreBoxes(focusedForm, caret);
 }
 
@@ -575,189 +530,12 @@ function restoreBoxes(focusedForm, caret) {
   if (caret) focused.setSelectionRange(caret.start, caret.end);
 }
 
-function renderOwner() {
-  const required = app.owner.textBoxRequired;
-  const listening = app.listening === 'owner';
-  return `
-    <section class="chat" aria-label="Owner chat">${app.chat.map(renderChatItem).join('')}</section>
-    <div class="chips" aria-label="Quick inputs">
-      ${chip('owner-say', OWNER_SCRIPT, 'Say the script')}
-      ${['Aamaa', 'Illa', 'hmm'].map((word) => chip('owner-say', word, word)).join('')}
-      ${chip('owner-silence', '', 'Failed recording')}
-    </div>
-    ${required ? '<p class="hint">Couldn\'t hear you twice. Type below.</p>' : ''}
-    <form class="composer" data-form="owner">
-      ${flowHint()}
-      <input name="text" autocomplete="off" aria-label="Type a message" placeholder="Speak or type here"${required ? ' class="attention"' : ''}>
-      <button type="submit"${app.busy ? ' disabled' : ''}>Send</button>
-      <button type="button" class="mic${listening ? ' live' : ''}" data-hold="owner">${listening ? 'Listening…' : 'No Wispr Flow? Hold to talk'}</button>
-    </form>`;
-}
-
-// Wispr Flow, the dictation app, types into whichever box has the cursor. Without GPT reading, the rules read only
-// English letters, so the hint promises languages only when GPT is on.
-function flowHint() {
-  const languages = app.config.llm ? ' in Tamil, Hindi, English or a mix' : '';
-  return `<p class="flow"><strong>Talk with Wispr Flow:</strong> click the box, hold your Flow shortcut and speak${languages}, then press Enter.</p>`;
-}
-
-function renderChatItem(item) {
-  if (item.who === 'owner') {
-    return `<div class="bubble owner">${item.source === 'speech' ? '<span class="tag">voice</span> ' : ''}${esc(item.text)}</div>`;
-  }
-  if (item.who === 'note') return `<p class="note">${esc(item.text)}</p>`;
-  if (item.who === 'summary') {
-    const bill = billById(item.billId);
-    const record = bill?.calls[item.callIndex];
-    return record ? renderSummary(bill, record, item.callIndex) : '';
-  }
-  return `<div class="bubble bot">${esc(item.line.text)}${glossOf(item.line)}</div>`;
-}
-
-function renderSummary(bill, record, index) {
-  const s = record.summary;
-  const contact = contactById(bill.contactId);
-  const moment = s.keyMoment
-    ? `<button type="button" class="link" data-action="play-moment" data-bill="${esc(bill.id)}" data-call="${index}">${esc(s.keyMoment.label)} at ${formatOffset(s.keyMoment.at)}</button>`
-    : '';
-  return `<article class="card summary" aria-label="Call summary">
-    <header><strong>${esc(contact.name)} · call summary</strong><span class="muted small">${esc(record.time)}</span></header>
-    <dl>
-      <dt>Intent</dt><dd>${esc(INTENT_LABELS[s.intent])}</dd>
-      <dt>${s.intent === 'promised' ? 'Promised' : 'Details'}</dt><dd>${esc(s.detail || 'None')}</dd>
-      <dt>Tone</dt><dd>${esc(s.tone)}</dd>
-      <dt>Next step</dt><dd>${esc(s.nextStep)}</dd>
-    </dl>
-    ${moment}
-  </article>`;
-}
-
-function renderTurn(turn, index, scope, billId = '', callIndex = '') {
-  const who = turn.who === 'agent' ? 'KaasuPesu' : 'Buyer';
-  const body = turn.line ? `${esc(turn.line.text)}${glossOf(turn.line)}` : esc(turn.text);
-  return `<li class="turn ${turn.who}">
-    <button type="button" class="time" data-action="play-from" data-scope="${scope}" data-bill="${esc(billId)}" data-call="${esc(callIndex)}" data-turn="${index}" aria-label="Play from ${formatOffset(turn.at)}">▶ ${formatOffset(turn.at)}</button>
-    <div><span class="who">${who}</span>${body}</div>
-  </li>`;
-}
-
-const clockNow = () => new Date().toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit', hour12: true }).replace(/\s?[ap]m$/i, '');
-const initials = (name) => name.split(/\s+/).map((word) => word[0]).join('').slice(0, 2).toUpperCase();
-
-// 1 the owner's note, 2 the read-back, 3 the call, 4 the WhatsApp bill, 5 the summary. A new note starts again at 1.
-function storyStep() {
-  const { call, owner } = app;
-  if (!['idle', 'ready'].includes(owner.step)) return owner.step === 'confirming' ? 2 : 1;
-  if (!call) return 1;
-  if (call.summary) return 5;
-  return call.state.billSent ? 4 : 3;
-}
-
-function renderSteps(step) {
-  return STORY.map((label, i) => {
-    const n = i + 1;
-    if (n === step) return `<li class="now" aria-current="step">${label}</li>`;
-    return `<li${n < step ? ' class="done"' : ''}>${label}</li>`;
-  }).join('');
-}
-
-function buyerLabel() {
-  const contact = app.call ? contactById(app.call.contactId) : null;
-  return contact ? `Buyer · ${contact.name}, ${contact.business}` : 'Buyer\'s phone';
-}
-
-// The buyer's phone: KaasuPesu's call, the buyer's replies and the WhatsApp bill the buyer receives.
-function renderBuyer() {
-  const { call } = app;
-  if (!call) {
-    return `<div class="lock">
-      <p class="lock-time">${esc(clockNow())}</p>
-      <p class="lock-date">${esc(lockDate(app.today))}</p>
-      <p class="lock-note"><strong>No call yet.</strong> KaasuPesu rings the buyer here when the owner confirms a bill in Owner chat, or presses Call on Bills.</p>
-    </div>`;
-  }
-  const contact = contactById(call.contactId);
-  const bill = billById(call.billId);
-  const { language } = call.state;
-  return `
-    <header class="caller">
-      <span class="avatar" aria-hidden="true">${esc(initials(OWNER.business))}</span>
-      <strong>${esc(OWNER.business)}</strong>
-      <span class="small">${call.state.ended ? 'Call ended' : '<span class="live-dot"></span>On call'} · KaasuPesu assistant · ${esc(LANGUAGE_LABEL[language])}</span>
-    </header>
-    <div class="call-scroll">
-      <p class="muted small">Simulated call to ${esc(contact.name)}, ${esc(contact.business)}, at ${esc(call.callTime)}. You are ${esc(contact.name)}: reply by voice or type.</p>
-      <ol class="turns">${call.turns.map((turn, i) => renderTurn(turn, i, 'live')).join('')}</ol>
-      ${call.state.billSent ? renderWhatsAppBill(bill, contact, call.state) : ''}
-      ${call.state.ended ? '<p class="note">Call ended. The summary is in Owner chat.</p>' : ''}
-    </div>
-    ${call.state.ended ? '' : renderCallControls(call, language)}`;
-}
-
-function renderCallControls(call, language) {
-  const samples = SAMPLES_BY_PHASE[call.state.phase]?.[language] ?? [];
-  const listening = app.listening === 'buyer';
-  return `
-    <div class="chips" aria-label="Sample replies">
-      ${samples.map((sample) => chip('buyer-say', sample, sample)).join('')}
-      ${chip('buyer-silence', '', `Stay silent (${SILENCE_SECONDS} s)`)}
-    </div>
-    <form class="composer" data-form="buyer">
-      ${flowHint()}
-      <input name="text" autocomplete="off" aria-label="Type the buyer's reply" placeholder="Reply as the buyer">
-      <button type="submit"${app.busy ? ' disabled' : ''}>Send</button>
-      <button type="button" class="mic${listening ? ' live' : ''}" data-action="buyer-mic">${listening ? 'Stop' : 'No Wispr Flow? Tap to talk'}</button>
-    </form>`;
-}
-
-function renderWhatsAppBill(bill, contact, state) {
-  return `<article class="card wa" aria-label="Simulated WhatsApp bill">
-    <p class="muted small">Simulated WhatsApp message to ${esc(contact.name)}. Nothing is sent.</p>
-    <strong>${esc(OWNER.business)} · Bill</strong>
-    <p><span class="amt">₹${rupees(bill.amount)}</span> · billed ${dayMonth(bill.billDate)} · promised ${dayMonth(state.promisedDate)}</p>
-    <button type="button" disabled title="Simulated in the prototype">Pay now (UPI)</button>
-  </article>`;
-}
-
-function renderBills() {
-  return `<div class="list">${app.bills.length ? app.bills.map(renderBill).join('') : '<p class="empty">No bills yet.</p>'}</div>`;
-}
-
-function renderBill(bill) {
-  const contact = contactById(bill.contactId);
-  const status = billStatus(bill, app.today);
-  const open = app.openBill === bill.id;
-  const promised = bill.promisedDate ? ` · promised ${dayMonth(bill.promisedDate)}` : '';
-  const calledBefore = bill.calls.length > 0 || Boolean(bill.promisedDate);
-  const records = open ? bill.calls.map((record, i) => renderCallRecord(bill, record, i)).join('') : '';
-  const toggle = bill.calls.length
-    ? `<button type="button" class="ghost" data-action="toggle-bill" data-bill="${esc(bill.id)}">${open ? 'Hide calls' : `Calls (${bill.calls.length})`}</button>`
-    : '';
-  return `<article class="card bill">
-    <header>
-      <div><strong>${esc(contact.name)}</strong> · ${esc(contact.business)}</div>
-      <span class="status s-${status.toLowerCase().replace(/\s+/g, '-')}">${esc(status)}</span>
-    </header>
-    <p><span class="amt">₹${rupees(bill.amount)}</span> <span class="meta">billed ${dayMonth(bill.billDate)} · ${daysBetween(bill.billDate, app.today)} days${promised}</span></p>
-    <div class="row">
-      <button type="button" data-action="call-bill" data-bill="${esc(bill.id)}">${calledBefore ? 'Call again' : 'Call'}</button>
-      ${toggle}
-    </div>
-    ${records}
-  </article>`;
-}
-
-function renderCallRecord(bill, record, index) {
-  const turns = record.turns.map((turn, i) => renderTurn(turn, i, 'record', bill.id, index)).join('');
-  return `${renderSummary(bill, record, index)}<ol class="turns">${turns}</ol>`;
-}
-
 // --- Events ---------------------------------------------------------------------------------------
 
 $stage.addEventListener('click', (event) => {
   const el = event.target.closest('[data-action]');
   if (!el) return;
-  const { action, value, bill, call, turn, scope } = el.dataset;
+  const { action, value, bill, call, turn, scope, contact } = el.dataset;
   const handlers = {
     'owner-say': () => ownerSays(value, 'text'),
     'owner-silence': () => applyOwner({ kind: 'silence' }),
@@ -768,6 +546,11 @@ $stage.addEventListener('click', (event) => {
     'toggle-bill': () => update({ openBill: app.openBill === bill ? null : bill }),
     'play-from': () => playTurns(turnsFor(scope, bill, call), Number(turn)),
     'play-moment': () => playMoment(bill, Number(call)),
+    'mark-paid': () => update({ bills: app.bills.map((b) => (b.id === bill ? markPaid(b, app.today, 'owner') : b)) }),
+    'pause-calls': () => update({ contacts: app.contacts.map((c) => (c.id === contact ? setPaused(c, true) : c)) }),
+    'resume-calls': () => update({ contacts: app.contacts.map((c) => (c.id === contact ? setPaused(c, false) : c)) }),
+    'toggle-complaint': () => update({ openComplaint: app.openComplaint === bill ? null : bill }),
+    'approve-complaint': () => update({ bills: app.bills.map((b) => (b.id === bill ? { ...b, complaint: { approvedOn: app.today } } : b)) }),
   };
   handlers[action]?.();
 });
@@ -798,6 +581,10 @@ function sendDictation() {
 $stage.addEventListener('submit', (event) => {
   event.preventDefault();
   const form = event.target;
+  if (form.matches('[data-upi]')) {
+    saveUpi(form.elements.upi.value);
+    return;
+  }
   const input = form.elements.text;
   const text = input.value.trim();
   const source = dictation.form === form.dataset.form ? 'speech' : 'text';
@@ -808,6 +595,16 @@ $stage.addEventListener('submit', (event) => {
   if (form.dataset.form === 'owner') ownerSays(text, source);
   else buyerSays(text, source);
 });
+
+// The owner's UPI ID: kept only when it reads as one; an empty box removes it. A refused ID stays in the box to fix.
+function saveUpi(raw) {
+  const upiId = String(raw ?? '').trim();
+  if (upiId && !isUpiId(upiId)) {
+    update({ upiNote: { ok: false, text: UPI_NOTES.bad, typed: upiId } });
+    return;
+  }
+  update({ settings: { ...app.settings, upiId }, upiNote: { ok: true, text: upiId ? UPI_NOTES.saved : UPI_NOTES.removed } });
+}
 
 // Hold to talk: pointer or keyboard (Space / Enter) on the owner's mic button.
 $stage.addEventListener('pointerdown', (event) => {
@@ -839,7 +636,7 @@ $sound.addEventListener('click', () => {
 });
 
 // The demo's date moves only between calls, so a call never changes its date half-way. Moving it changes what Bills
-// shows (a passed promise reads Missed, an old bill Past 45 days); it starts no call.
+// shows (a passed promise reads Missed, an old bill Past 45 days) and starts the follow-ups due that day.
 function moveDate(days) {
   if (app.call && !app.call.state.ended) {
     notice('Finish the current call first.');
@@ -847,6 +644,7 @@ function moveDate(days) {
   }
   if (app.busy) return;
   update({ today: addDays(app.today, days) });
+  queueFollowUps();
 }
 
 // "Reset demo" while a microphone is live: stop it and send nothing.
@@ -872,88 +670,24 @@ function resetDemo() {
   $toast.hidden = true;
   drafts = { owner: '', buyer: '' };
   for (const box of document.querySelectorAll('form[data-form] input')) box.value = '';
+  followUpQueue = [];
   update({ ...startState(), config: app.config, sound: app.sound });
+  clearSaved(); // after the update, which saved the start: a reload now starts from the seed as well
+  showSaveNote(null);
 }
 
 $dayNext.addEventListener('click', () => moveDate(1));
 $weekNext.addEventListener('click', () => moveDate(WEEK_DAYS));
 $demoReset.addEventListener('click', resetDemo);
 
-// Fit the wide layout to the window, as browser zoom would: it is laid out for a window of about 1560 by 990 px,
-// and a laptop screen is smaller, so it scales down (to 75% on a 1322 by 746 window). Narrow windows stack the
-// phones instead and keep full size. --screen-h is the window height in zoomed pixels, for the phones' height.
-const LAYOUT_SIZE = { width: 1560, height: 990 };
-const WIDE_FROM = 1181; // the width at which the story sits beside the phones (index.html's media query)
-const SMALLEST_FIT = 0.65;
+initLayout();
+initTheme();
 
-function fitToWindow() {
-  const wide = window.innerWidth >= WIDE_FROM;
-  const scale = Math.min(window.innerHeight / LAYOUT_SIZE.height, window.innerWidth / LAYOUT_SIZE.width, 1);
-  const fit = wide ? Math.max(SMALLEST_FIT, scale) : 1;
-  document.documentElement.style.zoom = String(fit);
-  document.documentElement.style.setProperty('--screen-h', `${window.innerHeight / fit}px`);
-}
-window.addEventListener('resize', fitToWindow);
-fitToWindow();
-
-// Two themes: the ₹500 note (the default) and turmeric. The choice is kept in this browser when storage allows;
-// in a private window it lasts until the page is closed.
-const THEMES = { note: '₹500 note', turmeric: 'Turmeric' };
-const THEME_KEY = 'kaasupesu-theme';
-const $theme = document.getElementById('theme');
-const $themeMenu = document.getElementById('theme-menu');
-$themeMenu.innerHTML = Object.entries(THEMES)
-  .map(([name, label]) => `<button type="button" role="menuitemradio" aria-checked="false" data-theme-choice="${name}">${esc(label)}</button>`)
-  .join('');
-
-function applyTheme(name) {
-  document.documentElement.dataset.theme = name;
-  $theme.textContent = `Theme: ${THEMES[name]}`;
-  for (const item of $themeMenu.querySelectorAll('[data-theme-choice]')) {
-    item.setAttribute('aria-checked', String(item.dataset.themeChoice === name));
-  }
-  try {
-    localStorage.setItem(THEME_KEY, name);
-  } catch (err) {
-    console.warn('Theme not saved:', err.message);
-  }
-}
-
-function savedTheme() {
-  try {
-    return localStorage.getItem(THEME_KEY);
-  } catch (err) {
-    console.warn('Saved theme unavailable:', err.message);
-    return null;
-  }
-}
-
-const startTheme = savedTheme();
-applyTheme(THEMES[startTheme] ? startTheme : 'note');
-// The Theme button at the bottom left opens a menu of the themes; Escape or a click anywhere else closes it.
-function showThemeMenu(open) {
-  $themeMenu.hidden = !open;
-  $theme.setAttribute('aria-expanded', String(open));
-}
-
-$theme.addEventListener('click', () => showThemeMenu($themeMenu.hidden));
-$themeMenu.addEventListener('click', (event) => {
-  const choice = event.target.closest('[data-theme-choice]');
-  if (!choice) return;
-  applyTheme(choice.dataset.themeChoice);
-  showThemeMenu(false);
-  $theme.focus();
-});
-document.addEventListener('click', (event) => {
-  if (!$themeMenu.hidden && !event.target.closest('.theme-dock')) showThemeMenu(false);
-});
-document.addEventListener('keydown', (event) => {
-  if (event.key !== 'Escape' || $themeMenu.hidden) return;
-  showThemeMenu(false);
-  $theme.focus();
-});
-
+// Saved data comes back before the first render; nothing is called on load, even when a follow-up is due.
 async function init() {
+  const { data, note } = loadSaved(SEED);
+  app = { ...app, today: data.today, bills: data.bills, contacts: data.contacts, settings: data.settings };
+  showSaveNote(note);
   try {
     const response = await fetch('/api/config');
     if (response.ok) app = { ...app, config: await response.json() };
