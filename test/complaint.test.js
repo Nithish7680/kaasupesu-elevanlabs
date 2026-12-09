@@ -186,3 +186,11 @@ test('an owner with no Udyam field is not covered, and the reason says so', () =
   const result = complaintReady({ bill: johnBill({ calls: TWO_CALLS }), contact: JOHN, owner, today: TODAY });
   assert.deepEqual(result, { ready: false, reasons: ['MSME law does not cover the owner'] });
 });
+
+// Review finding (9 Dec): a bill older than the rate list must not break the draft.
+test('a bill older than the rate list still gives a draft, which says the interest is not worked out', () => {
+  const old = johnBill({ billDate: '2022-03-12', calls: [call('2026-11-01', 'vague'), call('2026-11-10', 'unclear')] });
+  const draft = buildComplaint({ bill: old, contact: JOHN, owner: OWNER, today: TODAY });
+  assert.equal(draft.interest.applies, false);
+  assert.match(complaintText(draft), /not worked out/);
+});

@@ -298,6 +298,7 @@ const STOP_UNLESS_TIMED = new RegExp([
   `\\b(?:call|phone|kaal) (?:${TA_DONT})\\b`,
 ].join('|'));
 const CALL_TIMING = new RegExp('\\b(?:now|abhi|ippo|ippa|ippodhu|today|tonight|tomorrow|kal|naalaikku|naalai|before|after|till'
+  + '|during|work|weekend|sunday|monday|tuesday|wednesday|thursday|friday|saturday|ravivar|somvar|lunch'
   + '|until|tak|morning|evening|afternoon|night|shaam|subah|dopahar|raat|kaalaila|saayangaalam|maalai|baje|later|baad|aprom'
   + '|appuram|apram|meeting|busy|minutes?|hours?|office|mobile)\\b|\\d\\s?(?:am|pm)\\b');
 // Devanagari and Tamil script, as Wispr may write them; "call" may stay in English letters.
@@ -308,9 +309,13 @@ const NATIVE_STOP_ALWAYS = new RegExp(`(?:दोबारा|दुबारा|
 const NATIVE_STOP_UNLESS_TIMED = new RegExp(`${NATIVE_CALL}\\s*(?:${NATIVE_DONT})`);
 const NATIVE_TIMING = /अभी|आज|कल|शाम|सुबह|रात|बाद|मीटिंग|बजे|இப்போ|இப்ப|இன்னைக்கு|நாளைக்கு|சாயங்காலம்|காலையில|மீட்டிங்|அப்புறம்|அப்பறம்|பிறகு/;
 
+// A buyer who names someone else to call or a number is redirecting the call, not stopping it.
+const OTHER_CONTACT = /\b(?:se baat (?:karo|kariye|kijiye|karein|karna)|(?:talk|speak) (?:to|with)|call (?:my |our |the )?(?:accountant|manager|owner|office|boss)|call [a-z]+ (?:ji|sir|madam|bhai|anna|on|at)|kitta pesunga|kitta pesungal)\b|\d{5}\s?\d{5}/;
+
 export function asksNotToCall(text) {
   const t = normalise(text);
   const raw = String(text ?? '');
+  if (OTHER_CONTACT.test(t)) return false;
   if (STOP_ALWAYS.test(t) || NATIVE_STOP_ALWAYS.test(raw)) return true;
   if (CALL_TIMING.test(t) || NATIVE_TIMING.test(raw)) return false;
   return STOP_UNLESS_TIMED.test(t) || NATIVE_STOP_UNLESS_TIMED.test(raw);
@@ -340,8 +345,25 @@ export function isPlausiblePromise(date, today) {
   return ahead >= 0 && ahead <= MAX_PROMISE_DAYS;
 }
 
+// A reply that asks not to be called but also promises a date or says it paid keeps that answer: "30 tareekh tak kar
+// denge, phir call mat karna" is a promise. Only the parts that do not ask to stop are read for it.
+const CLAUSES = /[,.;!?।]+|\s(?:but|lekin|aana)\s/i;
+function readStop(text, today) {
+  if (!asksNotToCall(text)) return { stop: false, rest: text };
+  const rest = String(text).split(CLAUSES).filter((c) => c.trim() && !asksNotToCall(c)).join(', ');
+  const kept = rest ? classifyAnswer(rest, today).intent : null;
+  return ['promised', 'paid'].includes(kept) ? { stop: false, rest } : { stop: true, rest: text };
+}
+export const isStopRequest = (text, today) => readStop(text, today).stop;
+
 // A date only counts as a promise when it is not negated, not hedged and plausible; otherwise the reply is vague.
 export function classifyReply(text, today) {
+  const { stop, rest } = readStop(text, today);
+  if (stop) return classifyAnswer(text, today, true);
+  return classifyAnswer(rest, today);
+}
+
+function classifyAnswer(text, today, stop = false) {
   const t = normalise(text);
   const plain = t.replace(NOT_A_NEGATION, ' ');
   const date = findDate(text, today, 'future');
@@ -349,7 +371,7 @@ export function classifyReply(text, today) {
   const answer = (intent, extra = {}) => ({
     intent, date: null, reason: '', tone: annoyed ? 'annoyed' : (intent === 'vague' ? 'unsure' : 'calm'), ...extra,
   });
-  if (asksNotToCall(text)) return answer('stop_calling'); // before the rest, and in any script
+  if (stop) return answer('stop_calling'); // decided by readStop, before the rest, and in any script
   if (!t) return answer('unclear');
   if (REPLY.wrongPerson.test(t)) return answer('wrong_person');
   if (REPLY.paid.test(t)) return answer('paid');
@@ -369,14 +391,14 @@ const OWNER_PAID = new RegExp([
   '\\bkudu(?:th|thth|tth)(?:u|i)tt?(?:aaru|aru|aar|aanga|anga)\\b',
   '\\b(?:received|got) (?:the |full )?payment\\b', `\\b(?:payment|panam|kaasu|money|amount) (?:\\w+ )?(?:${CAME})\\b`,
 ].join('|'));
-const NOT_PAID = /\b(?:not|never|illa|illai|nahi|yet|t|baakki|pending|balance|due|varala|pannala|half|part|partly|partial|paadhi|aadha)\b/;
+const NOT_PAID = /\b(?:not|never|illa|illai|nahi|yet|t|baakki|pending|balance|due|varala|pannala|half|part|partly|partial|paadhi|aadha|of|rest|remaining)\b/;
 const OWNER_RESUME = /\b(?:resume|unpause)\b|\bstart calling\b/;
 const CALL_AGAIN = /\bthirumba call (?:pannu|pannunga|panna aarambi\w*)\b/; // also a chase, unless calls are off
 const OWNER_PAUSE = new RegExp([
   '\\bpause\\b', '\\bcalls? (?:niruthu|niruththu|nirutthu|niruthunga|niruththunga)\\b', '\\bhold (?:the |all )?calls\\b',
   '\\b(?:stop|don t|do not|dont) call(?:ing)?\\b', `\\bcall (?:${TA_DONT}|vendaam|vendam|venaam)\\b`,
 ].join('|'));
-const CALL_REQUEST = /\bcall (?:pannu|pannunga|panni|karo|him|her|them)\b/;
+const CALL_REQUEST = /\bcall (?:pannu|pannunga|panni|karo|him|her|them)\b|^call\b/;
 
 // { type: 'markPaid' | 'resumeCalls' | 'pauseCalls', contact } or null; contact is null when no saved one is named.
 // A note that gives an amount or a bill date and asks for a call is a chase, as before, whatever else it says; so is a

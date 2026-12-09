@@ -174,3 +174,16 @@ test('does not change its arguments', () => {
   const args = Object.freeze({ amount: 18000, billDate: '2026-09-15', today: '2026-11-20', rates });
   assert.doesNotThrow(() => interestDue(args));
 });
+
+// Review finding (9 Dec): a bill older than the rate list made interestDue throw, and the Bills tab stopped drawing.
+test('a bill whose interest would start before the rate list gets no figure and says the rate is not known', () => {
+  const due = interestDue({ amount: 40000, billDate: '2022-03-12', today: '2026-11-20' });
+  assert.equal(due.applies, false);
+  assert.equal(due.rateKnown, false);
+  assert.equal(due.interest, 0);
+  assert.equal(due.total, 40000);
+});
+
+test('a bill inside the rate list is not marked as having an unknown rate', () => {
+  assert.notEqual(interestDue({ amount: 18000, billDate: '2026-09-15', today: '2026-11-20' }).rateKnown, false);
+});

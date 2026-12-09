@@ -4,7 +4,7 @@
 import { ownerLines, ownerNextStep, buyerLine, rupees, dayMonth, monthDay } from './lines.js';
 import {
   INTENTS, extractOwnerNote, findContact, findDate, classifyConfirm, classifyReply, parseAmount,
-  soundAlike, matchChoice, digitsIn, groupDigits, daysBetween, isPlausiblePromise, asksNotToCall, findOwnerCommand, asksForCall,
+  soundAlike, matchChoice, digitsIn, groupDigits, daysBetween, isPlausiblePromise, isStopRequest, findOwnerCommand, asksForCall,
 } from './parse.js';
 
 export const LEGAL_DAYS = 45;
@@ -245,7 +245,8 @@ function onBillChoice(state, input, ctx) {
   const amount = parseAmount(input.text)?.value;
   const date = findDate(input.text, ctx.today, 'past');
   const picked = amount || date ? open.filter((b) => (!amount || b.amount === amount) && (!date || b.billDate === date)) : [];
-  if (picked.length === 1) return confirmCommand(state, { type: 'markPaid', contactId, billId: picked[0].id }, ctx);
+  const same = picked.length > 1 && picked.every((b) => b.amount === picked[0].amount && b.billDate === picked[0].billDate);
+  if (picked.length === 1 || same) return confirmCommand(state, { type: 'markPaid', contactId, billId: picked[0].id }, ctx);
   if (classifyConfirm(input.text) === 'no') return result(afterCommand(state), [ownerLines.commandCancelled()]);
   return result(state, [ownerLines.whichBill(contactById(contactId, ctx).name, open)]);
 }
@@ -311,7 +312,7 @@ export function callStep(state, input, ctx) {
   const live = { ...state, silences: 0 }; // only silences in a row end the call
   // "Don't call me again" ends the call in any phase, whatever a model labels it: at "When should I call back?" it
   // would otherwise be stored and said back as the time.
-  if (asksNotToCall(text)) return stopCalling(live, classifyReply(text, ctx.today), text, input.at, say);
+  if (isStopRequest(text, ctx.today)) return stopCalling(live, classifyReply(text, ctx.today), text, input.at, say);
   switch (state.phase) {
     case 'awaitBillOffer': return onBillOffer(live, text, say);
     case 'awaitPaidReference': return endCall({ ...live, reference: clip(text) }, [say('willTellOwner'), say('thanks')]);

@@ -442,3 +442,59 @@ test('the new owner lines are short Tanglish lines with a Tamil voice, and every
     assert.ok(![line.text, line.speak.text, line.fallback].join(' ').includes('['), line.key);
   }
 });
+
+// --- Review findings (9 Dec): "don't call me" said together with another answer ----------------------------------
+
+const ENGINE_TODAY = '2026-11-20';
+
+test('a promise or a payment said with "don\'t call me" keeps the promise or the payment', () => {
+  const promised = classifyReply('30 tareekh tak kar denge, phir call mat karna', ENGINE_TODAY);
+  assert.equal(promised.intent, 'promised');
+  assert.equal(promised.date, '2026-11-30');
+  assert.equal(classifyReply("I'll pay by the 30th, don't call me", ENGINE_TODAY).intent, 'promised');
+  assert.equal(classifyReply("We already paid, don't call me", ENGINE_TODAY).intent, 'paid');
+});
+
+test('a buyer who names someone else to call, or a better time, is not asking to stop', () => {
+  for (const text of [
+    'Mujhe call mat karo, Suresh ji se baat kariye',
+    "Don't call me, call Suresh on 98400 12345",
+    'do not call me during work, call on sunday',
+  ]) {
+    assert.notEqual(classifyReply(text, ENGINE_TODAY).intent, 'stop_calling', text);
+  }
+});
+
+test('the plain stop requests still stop', () => {
+  for (const text of ['mujhe dobara call mat karna', "Please don't call me again", 'inime call pannaadheenga', 'stop calling me']) {
+    assert.equal(classifyReply(text, ENGINE_TODAY).intent, 'stop_calling', text);
+  }
+});
+
+test('on the call, a promise with "phir call mat karna" is repeated and the bill is offered', () => {
+  const ctx = { bill: BILLS[1], contact: CONTACTS[2], owner: OWNER, today: ENGINE_TODAY };
+  const { state } = startCall(ctx);
+  const next = callStep(state, { kind: 'reply', text: "I'll pay by the 30th, don't call me", at: 5 }, ctx);
+  assert.equal(next.state.outcome, 'promised');
+  assert.equal(next.state.phase, 'awaitBillOffer');
+});
+
+test('"Priya paid 10000 of 25000, chase the rest" is not a paid command', () => {
+  const contacts = CONTACTS.map((c) => ({ ...c }));
+  const bills = BILLS.map((b) => ({ ...b }));
+  const ctx = { contacts, owner: OWNER, today: ENGINE_TODAY, bills };
+  const { events } = ownerStep(initialOwnerState(), { kind: 'utterance', text: 'Priya paid 10000 of 25000, chase the rest', source: 'text' }, ctx);
+  assert.equal(events.some((e) => e.type === 'markPaid'), false);
+  const { state } = ownerStep(initialOwnerState(), { kind: 'utterance', text: 'Priya paid 10000 of 25000, chase the rest', source: 'text' }, ctx);
+  assert.notEqual(state.step, 'confirmingCommand');
+});
+
+test('two bills with the same amount and date: the owner\'s answer picks one instead of asking again', () => {
+  const contacts = CONTACTS.map((c) => ({ ...c }));
+  const twin = { ...BILLS[0], id: 'b-priya-2026-10-20', promises: [] };
+  const ctx = { contacts, owner: OWNER, today: ENGINE_TODAY, bills: [BILLS[0], twin] };
+  const asked = ownerStep(initialOwnerState(), { kind: 'utterance', text: 'Priya paid', source: 'text' }, ctx);
+  assert.equal(asked.state.step, 'choosingBill');
+  const answered = ownerStep(asked.state, { kind: 'utterance', text: '25000', source: 'text' }, ctx);
+  assert.equal(answered.state.step, 'confirmingCommand');
+});

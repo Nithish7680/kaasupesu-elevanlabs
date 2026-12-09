@@ -102,9 +102,9 @@ export function interestDue({ amount, billDate, today, rates = BANK_RATES } = {}
   checkIsoDay(today, 'today');
   const from = interestStart(billDate);
   const yearlyRatePercent = yearlyPercent(bankRateOn(today, rates));
-  if (today < from) {
-    return { applies: false, from, days: 0, yearlyRatePercent, interest: 0, total: toPaise(amount) };
-  }
+  const none = { applies: false, from, days: 0, yearlyRatePercent, interest: 0, total: toPaise(amount) };
+  if (from < rates[0].from) return { ...none, rateKnown: false }; // an older bill gets no figure, never a guessed one
+  if (today < from) return none;
   const end = addDays(today, 1); // today is counted
   const months = fullMonths(from, end);
   const afterRests = Array.from({ length: months }, (_, i) => addMonths(from, i)).reduce(

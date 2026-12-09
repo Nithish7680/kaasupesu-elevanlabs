@@ -46,6 +46,7 @@ const TEXT = Object.freeze({
   rateToday: 'Rate today', rateNote: 'a year (three times the RBI Bank Rate), compound with monthly rests',
   interestSoFar: 'Interest so far', total: 'Total claimed',
   noInterest: 'No interest yet: the bill is inside the 45-day limit.',
+  rateUnknown: 'Interest is not worked out here: the bill is older than the RBI Bank Rate list in the app.',
   calls: 'Calls', noCalls: 'No calls recorded.', dateNotRecorded: 'Date not recorded', promisedFor: 'for',
   promises: 'Promises', noPromises: 'No promises recorded.', madeOn: 'made on', madeOnNotRecorded: 'day made not recorded',
   stillNeeded: 'Still needed before filing (the app does not hold these)',
@@ -133,7 +134,7 @@ function callLine({ date, outcome, promisedDate }) {
 const promiseLine = ({ date, madeOn }) => `${fullDate(date)} (${madeOn ? `${TEXT.madeOn} ${fullDate(madeOn)}` : TEXT.madeOnNotRecorded})`;
 
 function interestLines(interest) {
-  if (!interest.applies) return [TEXT.noInterest];
+  if (!interest.applies) return [interest.rateKnown === false ? TEXT.rateUnknown : TEXT.noInterest];
   return [
     `${TEXT.interestFrom}: ${fullDate(interest.from)}`,
     `${TEXT.interestDays}: ${interest.days}`,
