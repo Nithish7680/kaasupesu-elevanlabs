@@ -478,6 +478,11 @@ Record what was run, when, and the result. Newest first.
     IP. `/api/config` is all false, and every new module answers 200.
   - No key, no key-shaped string and no event name is in a changed file.
   - The RBI Bank Rate history in `src/interest.js` comes from six RBI circulars on rbi.org.in (read 9 Dec).
+  - A code review by a separate agent found 0 CRITICAL, 0 HIGH, 2 MEDIUM and 3 LOW issues. Fixed with failing tests
+    first: a bill older than the rate list broke the Bills tab, "don't call me" with a promise or another contact
+    blocked the buyer, a part payment read as paid, and two identical bills looped. Not fixed (LOW): two new
+    contacts with Tamil-script names can get the same id. After the fixes, `npm test` **320/320** and
+    `npm run check` **64/64**.
   - Not checked: real voices with the follow-up queue, owner commands in Tamil script, and the new Hindi, Tamil
     and Tanglish lines (they need a native speaker). `main` and GitHub did not change.
 
