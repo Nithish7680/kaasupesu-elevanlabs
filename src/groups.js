@@ -91,11 +91,13 @@ export function contactRows(contacts, bills, today = null) {
     .sort((a, b) => a.name.localeCompare(b.name));
 }
 
-/** The buyers that pass the language, call-state and month filters. 'all' lets every buyer through. */
-export function filterContacts(rows, { language = 'all', state = 'all', period = 'all' }, today) {
+/** The buyers that pass the language, call-state and month filters and the search. 'all' or '' lets every buyer through. */
+export function filterContacts(rows, { language = 'all', state = 'all', period = 'all', search = '' }, today) {
+  const words = String(search).trim().toLowerCase();
   return rows.filter((row) => (language === 'all' || row.language === language)
     && (state === 'all' || row.stateId === state)
-    && (period === 'all' || periodOf(row.lastActivity, today) === period));
+    && (period === 'all' || periodOf(row.lastActivity, today) === period)
+    && (!words || [row.name, row.business, row.city].some((field) => String(field ?? '').toLowerCase().includes(words))));
 }
 
 /**

@@ -119,6 +119,17 @@ test('filterContacts keeps the buyers that pass the language, call-state and mon
   assert.equal(filterContacts(rows, { language: 'ta', period: 'this' }, TODAY).length, 1);
 });
 
+test('filterContacts finds buyers by a search in the name, the business or the city', () => {
+  const rows = [
+    { name: 'Karthik', business: 'Karthik Traders', city: 'Madurai', language: 'ta', stateId: 'on', lastActivity: null },
+    { name: 'Meena', business: 'Meena Silks', city: 'Kanchipuram', language: 'ta', stateId: 'on', lastActivity: null },
+  ];
+  assert.deepEqual(filterContacts(rows, { search: 'silk' }, TODAY).map((r) => r.name), ['Meena']);
+  assert.deepEqual(filterContacts(rows, { search: ' MADURAI ' }, TODAY).map((r) => r.name), ['Karthik']);
+  assert.deepEqual(filterContacts(rows, { search: 'meena', language: 'hi' }, TODAY), []);
+  assert.equal(filterContacts(rows, { search: '' }, TODAY).length, 2);
+});
+
 test('the contact filters list the languages and the call states', () => {
   assert.deepEqual(CONTACT_LANGUAGES.map((o) => [o.id, o.label]), [['all', 'All'], ['hi', 'Hindi'], ['ta', 'Tamil'], ['en', 'English']]);
   assert.deepEqual(CONTACT_STATES.map((o) => [o.id, o.label]), [['all', 'All'], ['on', 'Calls on'], ['paused', 'Paused'], ['stop', 'Asked not to call']]);

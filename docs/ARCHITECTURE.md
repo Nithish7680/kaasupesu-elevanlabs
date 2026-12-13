@@ -47,7 +47,6 @@ flowchart LR
 | `src/stats.js` | The numbers on Bills: the unpaid amount, average days to pay, promises kept | `test/stats.test.js` |
 | `src/roi.js` | The ROI meter: rupees recovered, days against the national average, interest saved at the owner's own rate | `test/roi.test.js` |
 | `src/invoice.js` | The optional invoice number and the bill page | `test/invoice.test.js` |
-| `src/agents.js` | The Agents tab: five agents, what each collected, what it runs on and its fallback, read from the screen's state | `test/agents.test.js` |
 | `src/audit.js` | The Audit tab: one row per call, with a level that rules set, the transcript, the owner's note, the speech scores and each saved field | `test/audit.test.js` |
 | `src/groups.js` | The groups on Bills (Active calls, Unpaid, Call back, Paused, Paid), and the rows and the sheet on Contacts | `test/groups.test.js` |
 | `src/sample.js` | The 12 sample buyers that the demo starts with. The sample calls replay through the call engine | `test/sample.test.js` |

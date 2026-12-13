@@ -219,7 +219,7 @@ buyer's screen on a second device, sign-in. The research for it is in `notes/rou
   subsets (latin and latin-ext), with the SIL OFL licence beside it in `public/fonts/`. The Bricolage Grotesque files
   are gone. The logo wordmark stays as outlined paths. The rupee sign comes from the new font: in a browser its width
   differs from the fallback font's.
-- **The Agents tab shows the pipeline (13 Dec).** The owner asked for AI agents that collect the information, on a
+- **The Agents tab showed the pipeline (13 Dec). The owner removed it later that day.** The owner asked for AI agents that collect the information, on a
   tab of their own. The tab shows five agents: the Listener, the Reader, the Caller, the Scribe and the Chaser. Each
   card shows what the agent collected, what it runs on (the AI path or the rules) and its fallback. `src/agents.js`
   reads the cards from the state the screen already holds, so the tab adds no data and calls no AI. It answers two
@@ -283,6 +283,9 @@ buyer's screen on a second device, sign-in. The research for it is in `notes/rou
   them before Save. "Import CSV" shows a sample file of 10 buyers, and KaasuPesu simulates the import. The app opens on the
   Dashboard, and its buttons open the other tabs. The checks' script mode (`?sample=0`) still opens on Owner chat.
   Only the turmeric theme shows. The Theme button is gone, and the ₹500-note styles stay in `index.html`.
+- **Contacts filters in a side panel (13 Dec).** The owner found the three rows of filter buttons cluttered. A search
+  box (name, business, city), a "Filters" panel that slides in from the right, and a removable pill for each filter
+  that is on replace them. The slide plays only when the panel opens. The search box keeps its cursor across renders.
 
 ## Working rules (Karpathy guidelines, applied to this folder)
 
@@ -305,7 +308,7 @@ buyer's screen on a second device, sign-in. The research for it is in `notes/rou
 | 16 kHz WAV for Wispr | `src/audio.js` | Pure encoder; the browser resamples its recording and this writes the file. |
 | Live check of the keyed path | `scripts/smoke.js` | `npm run smoke`; needs the keys in `.env`. |
 | Browser check of the demo | `scripts/check-demo.mjs`, `check-page.mjs`, `check-round3.mjs` | `npm run check`: the scripted demo and the Round 3 steps in headless Chromium at 1328x741 and 375 px, with no keys. Needs playwright-core and a headless Chromium on the machine (`PLAYWRIGHT_CORE`, `CHROME_BIN`). |
-| Round 3 logic | `src/followups.js`, `src/stats.js`, `src/interest.js`, `src/complaint.js`, `src/upi.js`, `src/store.js`, `src/actions.js`, `src/roi.js`, `src/invoice.js`, `src/agents.js`, `src/audit.js`, `src/groups.js`, `src/sample.js`, `src/dashboard.js` | Pure, tested in Node: follow-ups and the call guard, the numbers, the MSME interest, the complaint draft, the UPI link, the saved data, the owner's actions, the ROI meter, the invoice number and the bill page, the Agents tab, the Audit tab, the groups on Bills, the rows and the sheet on Contacts, the sample bills, the Dashboard, and the Audit filters (`src/audit-filters.js`). |
+| Round 3 logic | `src/followups.js`, `src/stats.js`, `src/interest.js`, `src/complaint.js`, `src/upi.js`, `src/store.js`, `src/actions.js`, `src/roi.js`, `src/invoice.js`, `src/audit.js`, `src/groups.js`, `src/sample.js`, `src/dashboard.js` | Pure, tested in Node: follow-ups and the call guard, the numbers, the MSME interest, the complaint draft, the UPI link, the saved data, the owner's actions, the ROI meter, the invoice number and the bill page, the Audit tab, the groups on Bills, the rows and the sheet on Contacts, the sample bills, the Dashboard, and the Audit filters (`src/audit-filters.js`). |
 | Local server | `server.js` | Node built-ins only. Listens on `HOST` (127.0.0.1 by default). Keys never reach the browser. |
 | Live link's AI routes | `api/ai.js`, `vercel.json`, `.vercelignore` | One Vercel Function (Web `fetch` signature) for config, voice and reading, with keys from the Vercel project's Environment Variables. Repeats `server.js`'s HTTP glue on purpose, so `server.js` and the Docker image stay unchanged; both share `src/ai.js`. |
 | Container | `Dockerfile`, `docker-compose.yml`, `.dockerignore` | Node 22 and the app's files, no install step. Listens on 0.0.0.0 and never gets keys. |
@@ -607,7 +610,13 @@ Record what was run, when, and the result. Newest first.
   - `npm test`: 421/421. `npm run check`: 78/78.
   - A screenshot at 1328x741 was viewed.
 
-- 2026-12-13, new contacts by voice, by hand and by a simulated import, on `round3`. The Dashboard is the first page,
+- 2026-12-13, Contacts with a search box, a filter panel from the right and removable pills, on `round3`. The search
+  test came first, and it failed: the filter ignored the search.
+  - `npm test`: **446/446** pass. `npm run check`: **80/80** pass. The default-demo step checks the search ("silk"
+    finds Meena), the panel (English, Last month), and the × on a pill.
+  - I viewed screenshots of the panel and of the bar with a pill. The search box kept its cursor while I typed.
+
+- 2026-12-13, new contacts by voice, by hand and by a simulated import, now in `9de1d92`. The Dashboard is the first page,
   with buttons to the other tabs, and only the turmeric theme shows. The 7 new tests came first, and they failed:
   `src/contact-entry.js` did not exist.
   - `npm test`: **445/445** pass. `npm run check`: **80/80** pass. The default-demo step checks the Dashboard first,

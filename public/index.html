@@ -285,8 +285,6 @@
   .s-missed, .s-past-45-days, .s-disputed { color: var(--warn); }
   .s-done { color: var(--ok); }
   .s-working { color: var(--ink); }
-  .agent { border-bottom: 1px solid var(--line); padding: 2px 0 12px; gap: 6px; }
-  .agent .fallback { margin: 0; color: var(--muted); }
   /* Audit: one ruled row per call, its level, and the transcript and saved fields folded under it */
   .audit-row { display: grid; gap: 6px; border-bottom: 1px solid var(--line); padding: 2px 0 12px; }
   .audit-row header { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
@@ -424,6 +422,29 @@
   .import-table td { padding: 5px 6px; border-top: 0.5px solid color-mix(in srgb, var(--ink) 10%, transparent); }
   button.bar-row, button.dash-row { width: 100%; border: 0; background: none; padding: 0; color: var(--ink); text-align: left; cursor: pointer; }
   button.dash-row { display: flex; justify-content: space-between; gap: 10px; font: 500 0.78rem var(--sans); }
+  /* Contacts as a CRM: one bar (search, Filters, Add, Import), a removable pill for each filter that is on, and a
+     filter panel that slides in from the right. */
+  .crm-bar { display: flex; align-items: center; gap: 8px; flex: none; }
+  .search { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; padding: 0 12px; border: 0.5px solid color-mix(in srgb, var(--ink) 16%, transparent); border-radius: 999px; background: var(--field); }
+  .search svg, .jump.icon-only svg { width: 15px; height: 15px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  .search input { flex: 1; min-width: 0; border: 0; padding: 9px 0; background: none; color: var(--ink); font: 0.82rem var(--sans); outline: none; }
+  .search:focus-within { outline: 2px solid var(--accent); outline-offset: 1px; }
+  .jump.icon-only { padding: 8px 10px; }
+  .badge { min-width: 18px; padding: 1px 6px; border-radius: 999px; background: var(--ink); color: var(--bg); font: 700 0.62rem var(--sans); text-align: center; }
+  .pills { display: flex; flex-wrap: wrap; gap: 6px; flex: none; }
+  .pill { display: inline-flex; align-items: center; gap: 6px; padding: 4px 6px 4px 11px; border: 0; border-radius: 999px; background: color-mix(in srgb, var(--accent) 24%, transparent); color: var(--ink); font: 600 0.72rem var(--sans); cursor: pointer; }
+  .pill span { width: 16px; height: 16px; display: grid; place-items: center; border-radius: 50%; background: color-mix(in srgb, var(--ink) 12%, transparent); font-size: 0.7rem; line-height: 1; }
+  .pill.clear { padding-right: 11px; background: none; text-decoration: underline; }
+  .drawer-backdrop { position: absolute; inset: 0; z-index: 20; background: rgb(0 0 0 / 0.28); }
+  .drawer { position: absolute; top: 0; right: 0; bottom: 0; z-index: 21; width: min(340px, 88%); display: flex; flex-direction: column; gap: 16px; padding: 18px 16px; overflow-y: auto; background: var(--bg); border-radius: 18px 0 0 18px; box-shadow: -12px 0 30px rgb(0 0 0 / 0.18); }
+  .drawer.slide-in { animation: drawer-in 200ms ease-out; }
+  @keyframes drawer-in { from { transform: translateX(100%); } to { transform: none; } }
+  @media (prefers-reduced-motion: reduce) { .drawer.slide-in { animation: none; } }
+  .drawer-head { display: flex; align-items: center; justify-content: space-between; padding-right: 36px; }
+  .drawer-head strong { font: 700 1rem var(--sans); }
+  .drawer-part { display: flex; flex-direction: column; gap: 8px; }
+  .drawer-part h4 { margin: 0; font: 700 0.66rem var(--sans); letter-spacing: 0.05em; text-transform: uppercase; color: var(--muted); }
+  .drawer-foot { margin-top: auto; display: flex; justify-content: space-between; gap: 8px; }
   button.bar-row:focus-visible, button.dash-row:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 6px; }
   .focus-pill button { width: 20px; height: 20px; border: 0; border-radius: 50%; background: color-mix(in srgb, var(--bg) 24%, transparent); color: var(--bg); font: 700 0.8rem var(--sans); line-height: 1; cursor: pointer; }
   .billpage { background: var(--field); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; }
@@ -542,7 +563,6 @@
           <button type="button" role="tab" data-tab="dashboard" aria-selected="false">Dashboard</button>
           <button type="button" role="tab" data-tab="bills" aria-selected="false">Bills</button>
           <button type="button" role="tab" data-tab="contacts" aria-selected="false">Contacts</button>
-          <button type="button" role="tab" data-tab="agents" aria-selected="false">Agents</button>
           <button type="button" role="tab" data-tab="audit" aria-selected="false">Audit</button>
           <button type="button" role="tab" data-tab="settings" aria-selected="false">Settings</button>
         </nav>

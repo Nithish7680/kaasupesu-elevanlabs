@@ -16,23 +16,38 @@ const letter = (name) => esc(Array.from(name)[0] ?? '');
 export function renderContacts(app) {
   const all = contactRows(app.contacts, app.bills, app.today);
   const filters = { language: app.contactLanguage ?? 'all', state: app.contactState ?? 'all', period: app.contactPeriod ?? 'all' };
-  const rows = filterContacts(all, filters, app.today);
+  const rows = filterContacts(all, { ...filters, search: app.contactSearch ?? '' }, app.today);
   const list = rows.length
     ? `<section class="ios-card contacts" aria-label="Contacts">${rows.map(renderContact).join('')}</section>`
-    : '<p class="empty">No buyers match these filters.</p>';
-  const body = all.length ? `${renderFilters(all, filters, app.today)}${list}` : '<p class="empty">No contacts yet.</p>';
+    : `<p class="empty">${all.length ? 'No buyers match.' : 'No contacts yet.'}</p>`;
   const open = app.openContact ? contactDetail(app.openContact, app.contacts, app.bills, app.today) : null;
-  const sheet = (app.contactForm && renderAddSheet(app)) || (app.importOpen && renderImportSheet(app)) || (open && renderContactSheet(open)) || '';
-  return `<div class="list">${renderToolbar(app)}${body}</div>${sheet}`;
+  const sheet = (app.filtersOpen && renderDrawer(app, all, filters, rows.length))
+    || (app.contactForm && renderAddSheet(app)) || (app.importOpen && renderImportSheet(app)) || (open && renderContactSheet(open)) || '';
+  return `<div class="list">${renderBar(app, filters)}${list}</div>${sheet}`;
 }
 
-// Two ways to add buyers: one sheet for by hand or by voice, and a bulk import of a sample file (simulated).
-function renderToolbar(app) {
+// The filters that are on, as labels for the pills under the bar.
+const FILTER_SETS = Object.freeze([['language', CONTACT_LANGUAGES], ['state', CONTACT_STATES], ['period', PERIODS]]);
+function activeFilters(filters) {
+  return FILTER_SETS.filter(([key]) => filters[key] !== 'all')
+    .map(([key, options]) => ({ key, label: options.find((o) => o.id === filters[key])?.label ?? filters[key] }));
+}
+
+// A CRM bar: the search, the Filters button with the number of filters on, and the two ways to add buyers (by hand
+// or by voice in one sheet, and a simulated bulk import). Under it, one removable pill for each filter that is on.
+function renderBar(app, filters) {
+  const active = activeFilters(filters);
   const note = app.contactNote && !app.contactForm ? `<p class="muted small" role="status">${esc(app.contactNote)}</p>` : '';
-  return `<div class="jumps" role="group" aria-label="Add buyers">
-    <button type="button" class="jump primary" data-action="add-contact">${icon('plus')}<span>Add contact</span></button>
-    <button type="button" class="jump" data-action="open-import">${icon('import')}<span>Import CSV</span></button>
-  </div>${note}`;
+  const pill = (f) => `<button type="button" class="pill" data-action="clear-filter" data-value="${f.key}" aria-label="Remove the filter ${esc(f.label)}">${esc(f.label)}<span aria-hidden="true">×</span></button>`;
+  const pills = active.length
+    ? `<div class="pills" role="group" aria-label="Filters on">${active.map(pill).join('')}${active.length > 1 ? '<button type="button" class="pill clear" data-action="clear-filters">Clear all</button>' : ''}</div>`
+    : '';
+  return `<div class="crm-bar">
+    <label class="search">${icon('search')}<input id="contact-search" type="search" value="${esc(app.contactSearch ?? '')}" placeholder="Search name, business or city" autocomplete="off" spellcheck="false" aria-label="Search buyers"></label>
+    <button type="button" class="jump" data-action="open-filters">${icon('filter')}<span>Filters</span>${active.length ? `<b class="badge">${active.length}</b>` : ''}</button>
+    <button type="button" class="jump primary" data-action="add-contact">${icon('plus')}<span>Add</span></button>
+    <button type="button" class="jump icon-only" data-action="open-import" title="Import CSV" aria-label="Import CSV">${icon('import')}</button>
+  </div>${pills}${note}`;
 }
 
 // Add a contact: say or type one line, KaasuPesu fills the fields, and the owner checks them and presses Save.
@@ -76,15 +91,20 @@ function renderImportSheet(app) {
   </section>`;
 }
 
-// Three rows of iOS-style buttons. Each button counts the buyers that its own filter alone would show.
-function renderFilters(rows, filters, today) {
-  const row = (name, action, key, options) => `<div class="filters" role="group" aria-label="${name}">${options.map((o) => {
-    const count = filterContacts(rows, { [key]: o.id }, today).length;
+// The filter panel slides in from the right. Each button counts the buyers that its own filter alone would show.
+function renderDrawer(app, all, filters, shown) {
+  const section = (title, action, key, options) => `<section class="drawer-part" aria-label="${title}"><h4>${title}</h4><div class="filters">${options.map((o) => {
+    const count = filterContacts(all, { [key]: o.id }, app.today).length;
     return `<button type="button" class="chip" data-action="${action}" data-value="${o.id}" aria-pressed="${o.id === filters[key]}">${esc(o.label)}<span>${count}</span></button>`;
-  }).join('')}</div>`;
-  return row('Language', 'contact-language', 'language', CONTACT_LANGUAGES)
-    + row('Calls', 'contact-state', 'state', CONTACT_STATES)
-    + row('Last activity', 'contact-period', 'period', PERIODS);
+  }).join('')}</div></section>`;
+  return `<div class="drawer-backdrop" data-action="close-filters"></div>
+  <aside class="drawer${app.filtersSlide ? ' slide-in' : ''}" role="dialog" aria-modal="true" aria-label="Filter buyers">
+    <header class="drawer-head"><strong>Filters</strong><button type="button" class="sheet-close" data-action="close-filters" title="Close">${icon('close')}<span class="sr">Close</span></button></header>
+    ${section('Language', 'contact-language', 'language', CONTACT_LANGUAGES)}
+    ${section('Calls', 'contact-state', 'state', CONTACT_STATES)}
+    ${section('Last activity', 'contact-period', 'period', PERIODS)}
+    <footer class="drawer-foot"><button type="button" class="jump" data-action="clear-filters">Clear all</button><button type="button" class="jump primary" data-action="close-filters">Show ${shown} ${shown === 1 ? 'buyer' : 'buyers'}</button></footer>
+  </aside>`;
 }
 
 // CRM tags: the language, the city, the call state, and two flags that need the owner's eye.

@@ -64,9 +64,6 @@ These parts follow the Round 1 idea after the first call. They work with no keys
     no interest figure until you type a rate. The figure is an estimate.
 13. **The invoice number.** Press "Bill page" on a bill. Type an invoice number. The number shows on the bill, in the
     WhatsApp bill and in the complaint draft. The number is optional.
-14. **The Agents tab.** Press "Agents" on the owner's phone. Five agents show what each one collected for the chase:
-    the Listener, the Reader, the Caller, the Scribe and the Chaser. Each card shows what the agent runs on, and its
-    fallback when a voice or AI service fails.
 15. **The Audit tab.** Press "Audit" on the owner's phone. Each call has one row with a level: High, Medium or Low.
     Rules set the level, and the row lists the reasons. Press "Transcript and data" to see the owner's note, the
     whole transcript and each saved field by its name. A spoken message shows the score of the browser's speech
@@ -77,11 +74,12 @@ These parts follow the Round 1 idea after the first call. They work with no keys
     buyer asked to be called later), Paused and Paid. A row of buttons above the bills shows one group, or all.
 17. **The Contacts tab.** Each buyer has one row: the amount due, the number of bills, and whether KaasuPesu can call
     the buyer. Tap a row to open the buyer's sheet: their totals and one card for each bill, with its last call.
-    Close shuts the sheet. Three rows of buttons filter the buyers by language, by call state and by last activity:
-    This month or Last month. CRM tags show the language, the city, the call state, a bill past 45 days and an open
+    Close shuts the sheet. A search box finds buyers by name, business or city. "Filters" opens a panel from the
+    right, with the language, the call state and the last activity: This month or Last month. Each filter that is on
+    shows as a pill, and its × removes it. CRM tags show the language, the city, the call state, a bill past 45 days and an open
     promise. In the sheet, "Bills" and "Calls" open those tabs with only that buyer, and "Call now" starts a call.
-    "Add contact" opens a sheet. Say or type one line, such as "Suresh, Suresh Textiles, Tiruppur, Tamil", and
-    KaasuPesu fills the fields. Check them, then press Save. "Import CSV" shows a sample file of 10 buyers and adds
+    "Add" opens a sheet. Say or type one line, such as "Suresh, Suresh Textiles, Tiruppur, Tamil", and
+    KaasuPesu fills the fields. Check them, then press Save. "Import CSV", the arrow button, shows a sample file of 10 buyers and adds
     them. KaasuPesu simulates the import and reads no file.
 18. **The Settings tab.** It shows which AI parts are on, and it holds the borrowing rate and the UPI ID. The demo
     starts with 12 sample buyers, with bills in every group. "Reset demo" brings them back.

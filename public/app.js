@@ -20,7 +20,6 @@ import { initLayout, initTheme, initNav, initStory } from '/ui/theme.js';
 import { renderOwner, renderSteps } from '/ui/owner-view.js';
 import { renderBuyer, buyerLabel } from '/ui/buyer-view.js';
 import { renderBills } from '/ui/bills-view.js';
-import { renderAgents } from '/ui/agents-view.js';
 import { renderAudit } from '/ui/audit-view.js';
 import { renderSettings } from '/ui/settings-view.js';
 import { renderContacts } from '/ui/contacts-view.js';
@@ -47,8 +46,11 @@ const SAVED_FIELDS = ['today', 'bills', 'contacts', 'settings'];
 // three buyers of the Activity 2 script, as the Round 2 demo did.
 const WITH_SAMPLES = new URLSearchParams(location.search).get('sample') !== '0';
 const JUMP_TABS = Object.freeze(['bills', 'audit']); // where a buyer's jump buttons on Contacts lead
-const GO_TABS = Object.freeze(['owner', 'dashboard', 'bills', 'contacts', 'agents', 'audit', 'settings']); // the Dashboard's buttons
+const GO_TABS = Object.freeze(['owner', 'dashboard', 'bills', 'contacts', 'audit', 'settings']); // the Dashboard's buttons
 const EMPTY_FORM = Object.freeze({ name: '', business: '', city: '', language: 'en', phone: '', heard: '' });
+const SEARCH_MAX = 40; // characters in the Contacts search
+const DRAWER_MS = 220; // the filter panel's slide: a little longer than its CSS animation
+const FILTER_KEYS = Object.freeze({ language: 'contactLanguage', state: 'contactState', period: 'contactPeriod' });
 const START = WITH_SAMPLES ? addSampleData({ bills: BILLS, contacts: CONTACTS }) : { bills: BILLS, contacts: CONTACTS };
 const SEED = Object.freeze({ today: TODAY, bills: START.bills, contacts: START.contacts, settings: Object.freeze({ upiId: '', borrowRatePercent: null }) });
 // Why a call does not start, in one line (the reasons of mayCall in src/followups.js).
@@ -117,6 +119,9 @@ function startState() {
     contactForm: null, // the Add contact sheet's fields while it is open
     importOpen: false,
     contactNote: null,
+    contactSearch: '',
+    filtersOpen: false,
+    filtersSlide: false, // true only while the filter panel slides in
     openComplaint: null,
     chat: [{ who: 'bot', line: ownerLines.greeting() }],
     owner: initialOwnerState(),
@@ -539,6 +544,8 @@ function playMoment(billId, callIndex) {
 
 function render() {
   const focusedForm = document.activeElement?.closest?.('form')?.dataset.form;
+  const active = document.activeElement;
+  const searchCaret = active?.id === 'contact-search' ? { start: active.selectionStart, end: active.selectionEnd } : null; // the Contacts search keeps its cursor
   const caret = caretIn(document.activeElement);
   drafts = readDrafts();
   const billsScroll = $owner.querySelector('.list')?.scrollTop ?? 0; // a button on Bills keeps the list where it was
@@ -552,13 +559,14 @@ function render() {
   document.querySelectorAll('[data-clock]').forEach((clock) => { clock.textContent = clockNow(); });
   $steps.innerHTML = renderSteps(app);
   $buyerLabel.textContent = buyerLabel(app);
-  const views = { dashboard: renderDashboard, bills: renderBills, contacts: renderContacts, agents: renderAgents, audit: renderAudit, settings: renderSettings };
+  const views = { dashboard: renderDashboard, bills: renderBills, contacts: renderContacts, audit: renderAudit, settings: renderSettings };
   $owner.innerHTML = (views[app.tab] ?? renderOwner)(app);
   $buyer.innerHTML = renderBuyer(app);
   document.querySelectorAll('.chat, .call-scroll').forEach((list) => { list.scrollTop = list.scrollHeight; });
   const bills = $owner.querySelector('.list');
   if (bills) bills.scrollTop = billsScroll;
   restoreBoxes(focusedForm, caret);
+  if (searchCaret) restoreSearch(searchCaret);
 }
 
 // render() rebuilds both phones, which would empty their text boxes. What is typed there is read first and put back
@@ -579,6 +587,14 @@ function restoreBoxes(focusedForm, caret) {
   if (!focused) return;
   focused.focus();
   if (caret) focused.setSelectionRange(caret.start, caret.end);
+}
+
+// After a render, the Contacts search gets back the focus and the cursor it had.
+function restoreSearch(caret) {
+  const box = document.getElementById('contact-search');
+  if (!box) return;
+  box.focus();
+  box.setSelectionRange(caret.start, caret.end);
 }
 
 // The Add contact sheet: a spoken or typed line fills the fields, and the owner checks them before Save.
@@ -647,6 +663,15 @@ $stage.addEventListener('click', (event) => {
     },
     'go-tab': () => update({ tab: GO_TABS.includes(value) ? value : 'dashboard', focusContact: null }),
     'dash-group': () => update({ tab: 'bills', billFilter: BILL_FILTERS.includes(value) ? value : 'all', focusContact: null }),
+    'open-filters': () => {
+      update({ filtersOpen: true, filtersSlide: true, openContact: null, contactForm: null, importOpen: false });
+      setTimeout(() => update({ filtersSlide: false }), DRAWER_MS); // the slide plays once, not on each tap inside
+    },
+    'close-filters': () => update({ filtersOpen: false }),
+    'clear-filters': () => update({ contactLanguage: 'all', contactState: 'all', contactPeriod: 'all' }),
+    'clear-filter': () => {
+      if (FILTER_KEYS[value]) update({ [FILTER_KEYS[value]]: 'all' });
+    },
     'approve-complaint': () => update({ bills: app.bills.map((b) => (b.id === bill ? { ...b, complaint: { approvedOn: app.today } } : b)) }),
   };
   handlers[action]?.();
@@ -657,6 +682,11 @@ $stage.addEventListener('click', (event) => {
 const dictation = { form: null, timer: null };
 const isDictated = (event) => DICTATED_INPUTS.has(event.inputType)
   || (event.inputType === 'insertText' && (event.data?.length ?? 0) > 1);
+
+// The Contacts search filters the list as the owner types; the render keeps the cursor in the box.
+$stage.addEventListener('input', (event) => {
+  if (event.target.id === 'contact-search') update({ contactSearch: event.target.value.slice(0, SEARCH_MAX) });
+});
 
 $stage.addEventListener('input', (event) => {
   const form = event.target.closest('form[data-form]');

@@ -26,7 +26,6 @@ the decisions, the open assumptions and the verification log. The spec is the Ac
 - [src/followups.js](src/followups.js): which bills KaasuPesu calls again by itself, and the guard before every call
 - [src/interest.js](src/interest.js) and [src/complaint.js](src/complaint.js): the MSME interest estimate and the ODR complaint draft
 - [src/roi.js](src/roi.js) and [src/invoice.js](src/invoice.js): the ROI meter, the invoice number and the bill page
-- [src/agents.js](src/agents.js): the Agents tab, five agents and what each collected
 - [src/audit.js](src/audit.js): the Audit tab, one row per call with its level, transcript, owner's note and saved fields
 - [src/groups.js](src/groups.js): the groups on Bills and the rows on Contacts
 - [src/sample.js](src/sample.js): the 12 sample buyers that the demo starts with

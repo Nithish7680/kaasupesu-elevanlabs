@@ -25,24 +25,6 @@ const DATES = { approved: 'Complaint draft approved 8 Dec 2026', followUp: '9 De
 const callingNotes = (page) => page.locator('#owner-screen .note', { hasText: 'Calling' }).count();
 const press = (page, scope, label) => page.locator(`${scope} button`, { hasText: label }).first().click({ timeout: STEP_MS });
 
-// After the scripted demo, the Agents tab shows what each agent collected for Ramesh's bill.
-async function agentsTab(page) {
-  await openTab(page, 'agents');
-  expectEqual(await page.locator('#owner-screen [data-agent]').count(), 5, 'agent cards');
-  const card = (id) => textOf(page, `#owner-screen [data-agent="${id}"]`);
-  const expected = {
-    listener: ['Done', 'Messages heard'],
-    reader: ['Done', 'Ramesh, Sharma Garments', '₹40,000', '12 October', 'Hindi'],
-    caller: ['Done', 'Promised', '30 November', 'Bill sent'],
-    scribe: ['Done', 'Next step'],
-    chaser: ['Follow-up calls due', 'Fallback:'],
-  };
-  for (const [id, parts] of Object.entries(expected)) {
-    const text = await card(id);
-    parts.forEach((part) => expectIncludes(text, part, `the ${id} card`));
-  }
-  return 'five cards, each with what it collected';
-}
 
 // After the scripted demo, the Audit tab has one row for Ramesh's call: high, with the owner's note, the transcript
 // and the saved fields folded under it, and nothing wider than the screen.
@@ -347,20 +329,27 @@ async function sampleBills(page) {
   expectEqual(chips, 'All14 | Active calls2 | Unpaid6 | Call back2 | Paused1 | Paid3', 'the filter row');
   await openTab(page, 'contacts');
   expectEqual(await page.locator('#owner-screen .contact').count(), 15, 'contacts');
-  await page.locator('#owner-screen .chip[data-action="contact-language"][data-value="en"]').click();
+  await page.locator('#contact-search').fill('silk');
+  expectEqual((await page.locator('#owner-screen .contact .who strong').allTextContents()).join(', '), 'Meena', 'the search for "silk"');
+  await page.locator('#contact-search').fill('');
+  await page.locator('#owner-screen button[data-action="open-filters"]').click();
+  await page.locator('#owner-screen .drawer .chip[data-action="contact-language"][data-value="en"]').click();
   expectEqual((await page.locator('#owner-screen .contact .who strong').allTextContents()).join(', '), 'David, John, Rahman', 'English buyers');
-  await page.locator('#owner-screen .chip[data-action="contact-language"][data-value="all"]').click();
-  await page.locator('#owner-screen .chip[data-action="contact-period"][data-value="last"]').click();
+  await page.locator('#owner-screen .drawer .chip[data-action="contact-language"][data-value="all"]').click();
+  await page.locator('#owner-screen .drawer .chip[data-action="contact-period"][data-value="last"]').click();
   expectEqual(await page.locator('#owner-screen .contact').count(), 4, 'buyers active last month');
-  await page.locator('#owner-screen .chip[data-action="contact-period"][data-value="all"]').click();
-  await page.locator('#owner-screen .jumps button[data-action="add-contact"]').click();
+  await page.locator('#owner-screen .drawer-foot button[data-action="close-filters"]').click();
+  await waitText(page, '#owner-screen .pills', 'Last month'); // the filter that is on shows as a pill
+  await page.locator('#owner-screen .pill[data-value="period"]').click();
+  expectEqual(await page.locator('#owner-screen .contact').count(), 15, 'contacts after the pill is removed');
+  await page.locator('#owner-screen .crm-bar button[data-action="add-contact"]').click();
   await page.locator('#contact-say').fill('Suresh, Suresh Textiles, Tiruppur, Tamil');
   await page.locator('#owner-screen button[data-action="contact-fill"]').click();
   expectEqual(await page.locator('#owner-screen .add-form input[name="business"]').inputValue(), 'Suresh Textiles', 'the business from the spoken line');
   await page.locator('#owner-screen .add-form button[type="submit"]').click();
   await waitText(page, '#owner-screen .list', 'Suresh added.');
   expectEqual(await page.locator('#owner-screen .contact').count(), 16, 'contacts after Add');
-  await page.locator('#owner-screen .jumps button[data-action="open-import"]').click();
+  await page.locator('#owner-screen .crm-bar button[data-action="open-import"]').click();
   await page.locator('#owner-screen button[data-action="import-contacts"]').click();
   expectEqual(await page.locator('#owner-screen .contact').count(), 26, 'contacts after the import');
   await page.locator('#owner-screen button.contact', { hasText: 'Karthik' }).click();
@@ -392,7 +381,6 @@ async function sampleBills(page) {
 export function round3Steps(page) {
   return {
     beforeDates: [
-      ['the Agents tab shows five agents and what each collected for Ramesh\'s bill', () => agentsTab(page)],
       ['the Audit tab shows Ramesh\'s call as high, with the owner\'s note, the transcript and the saved fields', () => auditTab(page)],
       ['Bills opens with the numbers: ₹83,000 outstanding, no average yet, 0 of 2 promises kept', () => numbersRow(page)],
       ['John\'s 66-day bill shows the interest estimate; Ramesh\'s 39-day bill shows none', () => interest(page)],
