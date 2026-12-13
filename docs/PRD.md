@@ -68,6 +68,7 @@ passing check is marked as not yet run.
 | F7 | With the supplier's UPI ID set, the bill's "Pay now" is a `upi://pay` link | `upiLink builds the upi://pay link with every parameter in order` |
 | F8 | The bills, the date and the UPI ID survive a reload. Bad saved data starts the demo again. | `a save loads back as the same data, from a string or from an object`, `fromSaved never throws, whatever it is given` |
 | F9 | Bills shows the unpaid amount, the average days to payment and the promises kept | `billStats splits every promise into kept, missed or open` |
+| F10 | The Dashboard opens with a welcome line for the hour, a good word, the day's headline and whom to call, each buyer with a Call button. With the OpenAI key, GPT words the good word and the headline. Code refuses an answer with a digit or without the first buyer's name. | `on the seed, call Priya first for her missed promise, then John, who was never called and is past 45 days`, `validateBrief keeps two clean lines that name the first buyer, and refuses digits, line breaks, empty or long lines`, and `npm run check` ("Call on the Dashboard starts a call") |
 
 **When speech goes wrong**
 

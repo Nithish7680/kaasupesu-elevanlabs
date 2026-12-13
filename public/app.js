@@ -24,6 +24,7 @@ import { renderAudit } from '/ui/audit-view.js';
 import { renderSettings } from '/ui/settings-view.js';
 import { renderContacts } from '/ui/contacts-view.js';
 import { renderDashboard } from '/ui/dashboard-view.js';
+import { ownerBrief, briefKey } from '/src/dashboard.js';
 import { BILL_FILTERS, CONTACT_LANGUAGES, CONTACT_STATES } from '/src/groups.js';
 import { addSampleData } from '/src/sample.js';
 import { PERIOD_IDS, OUTCOME_IDS } from '/src/audit-filters.js';
@@ -46,7 +47,6 @@ const SAVED_FIELDS = ['today', 'bills', 'contacts', 'settings'];
 // three buyers of the Activity 2 script, as the Round 2 demo did.
 const WITH_SAMPLES = new URLSearchParams(location.search).get('sample') !== '0';
 const JUMP_TABS = Object.freeze(['bills', 'audit']); // where a buyer's jump buttons on Contacts lead
-const GO_TABS = Object.freeze(['owner', 'dashboard', 'bills', 'contacts', 'audit', 'settings']); // the Dashboard's buttons
 const EMPTY_FORM = Object.freeze({ name: '', business: '', city: '', language: 'en', phone: '', heard: '' });
 const SEARCH_MAX = 40; // characters in the Contacts search
 const DRAWER_MS = 220; // the filter panel's slide: a little longer than its CSS animation
@@ -128,6 +128,7 @@ function startState() {
     call: null,
     openBill: null,
     openAudit: null, // the Audit tab row that is open, as 'billId:callIndex'
+    aiBrief: null, // GPT's words for the Dashboard brief, as { key, goodWord, headline }; in memory only, never saved
     auditOutcome: 'all', // the Audit tab's disposition filter
     auditPeriod: 'all', // the Audit tab's month filter
     ownerNote: [], // the owner's messages of the note in progress; a call the owner starts saves them
@@ -145,6 +146,25 @@ function update(patch) {
   app = { ...app, ...patch };
   render();
   if (SAVED_FIELDS.some((key) => app[key] !== before[key])) showSaveNote(saveState(app, SEED));
+  askBriefWords();
+}
+
+// With the OpenAI key, GPT words the Dashboard's good word and headline. Asked only while the Dashboard shows and
+// only when its facts change, never from render(). A failure keeps the rules' words and shows no notice, because
+// this is the first screen and the venue's network is shared.
+let briefAsked = null; // the key of the facts last sent
+function askBriefWords() {
+  if (!app.config.llm || app.tab !== 'dashboard') return;
+  const { facts } = ownerBrief(app, new Date().getHours());
+  const key = briefKey(facts);
+  if (key === briefAsked) return;
+  briefAsked = key;
+  postJson('/api/brief', facts)
+    .then((words) => {
+      if (typeof words?.goodWord !== 'string' || typeof words?.headline !== 'string') throw new Error('unreadable brief');
+      update({ aiBrief: { key, goodWord: words.goodWord, headline: words.headline } });
+    })
+    .catch((err) => console.warn('Brief wording unavailable; the rules\' words stay.', err.message));
 }
 
 function showSaveNote(note) {
@@ -661,7 +681,6 @@ $stage.addEventListener('click', (event) => {
       const result = importContacts(app.contacts);
       update({ contacts: result.contacts, importOpen: false, contactNote: `${result.added} contacts imported from the sample file.` });
     },
-    'go-tab': () => update({ tab: GO_TABS.includes(value) ? value : 'dashboard', focusContact: null }),
     'dash-group': () => update({ tab: 'bills', billFilter: BILL_FILTERS.includes(value) ? value : 'all', focusContact: null }),
     'open-filters': () => {
       update({ filtersOpen: true, filtersSlide: true, openContact: null, contactForm: null, importOpen: false });
@@ -835,7 +854,7 @@ function resetDemo() {
   drafts = { owner: '', buyer: '' };
   for (const box of document.querySelectorAll('form[data-form] input')) box.value = '';
   followUpQueue = [];
-  update({ ...startState(), config: app.config, sound: app.sound });
+  update({ ...startState(), config: app.config, sound: app.sound, aiBrief: app.aiBrief }); // GPT's words show only for their own facts
   clearSaved(); // after the update, which saved the start: a reload now starts from the seed as well
   showSaveNote(null);
 }
@@ -864,6 +883,7 @@ async function init() {
   }
   if ('speechSynthesis' in window) speechSynthesis.getVoices();
   render();
+  askBriefWords();
 }
 
 init();

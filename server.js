@@ -229,6 +229,14 @@ async function handleClassify(req, res) {
   sendJson(res, 200, await askOpenAi(params, ai.validateClassification));
 }
 
+// The Dashboard brief: the browser sends the facts the rules chose, and GPT words two lines from them.
+async function handleBrief(req, res) {
+  if (!OPENAI_KEY) throw new HttpError(503, 'llm_not_configured');
+  const facts = ai.readBriefFacts(await readJson(req));
+  if (!facts) throw new HttpError(400, 'bad_brief');
+  sendJson(res, 200, await askOpenAi(ai.buildBriefRequest(facts), (x) => ai.validateBrief(x, facts)));
+}
+
 // --- Server ---------------------------------------------------------------------------------------
 
 // Listening is offered only with GPT reading on (see STT_BY); stt names who listens: 'wispr', 'elevenlabs' or false.
@@ -238,6 +246,7 @@ const ROUTES = {
   'POST /api/tts': handleTts,
   'POST /api/extract': handleExtract,
   'POST /api/classify': handleClassify,
+  'POST /api/brief': handleBrief,
 };
 
 // With a key set, only answer requests addressed to this machine, so a DNS-rebinding page cannot spend it.

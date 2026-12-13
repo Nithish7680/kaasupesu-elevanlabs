@@ -136,9 +136,11 @@ The owner pasted the organisers' page (Scaler × Wispr, "India Runs on Voice") o
   "Who is the user, how big is the pain, and how big is the market?", "Why would users switch to this, and can
   others copy it?", "Does the live product deliver, and does the build fit the problem?" and "Do you know what could
   kill it, and do you answer straight?"
-- The deck for the finale is `deck/KaasuPesu-pitch-deck-round3-jury.pdf` (22 pages). Page 3 shows the MSME
-  Samadhaan figures. Page 13 tells why owners switch and if others can copy KaasuPesu. Page 19 names five risks. `notes/round3/jury-prep.md` has the stage plan
-  and the answers to likely questions. Both stay on the owner's Mac.
+- The deck for the finale is `deck/KaasuPesu-pitch-deck-round3-jury.pdf` (23 pages), with a PPTX copy. Its pages
+  follow the four parts of the rules page: problem and market (pages 2 to 5), edge and adoption (6 to 10), technical
+  depth (11 to 17) and risks (18 to 21). Page 3 shows the MSME Samadhaan figures. Page 8 tells why owners switch and
+  if others can copy KaasuPesu. Page 18 names five risks. Page 23 lists phase 1 and phase 2.
+  `notes/round3/jury-prep.md` has the stage plan and the answers to likely questions. Both stay on the owner's Mac.
 
 ### Rules for Round 3 work
 
@@ -259,7 +261,7 @@ buyer's screen on a second device, sign-in. The research for it is in `notes/rou
   Bills, Contacts, Agents, Audit and Settings.
 - **A contact sheet and the Dashboard tab (13 Dec).** The owner asked for both, and for 5 more sample buyers. A tap on
   a contact opens a sheet with the buyer's totals and one card for each bill. The Dashboard reads the same state as
-  Bills (`src/dashboard.js`), so it adds no data and calls no AI. The owner asked for a dashboard like ORAI Business
+  Bills (`src/dashboard.js`), so it adds no data. Only its brief calls an AI (see "The Dashboard opens with a brief"). The owner asked for a dashboard like ORAI Business
   Suite. Its connector needs a sign-in, so I did not see it. The layout is a common one: KPI tiles, two bar charts and
   two lists.
 - **Audit filters and the transcript sheet (13 Dec).** The owner asked for a disposition filter and a date filter with
@@ -281,11 +283,33 @@ buyer's screen on a second device, sign-in. The research for it is in `notes/rou
 - **Add contacts, the Dashboard first, and one theme (13 Dec).** The owner asked for three ways to add a buyer.
   "Add contact" opens a sheet, where a spoken or typed line fills the fields (`src/contact-entry.js`). The owner checks
   them before Save. "Import CSV" shows a sample file of 10 buyers, and KaasuPesu simulates the import. The app opens on the
-  Dashboard, and its buttons open the other tabs. The checks' script mode (`?sample=0`) still opens on Owner chat.
+  Dashboard. Its buttons to the other tabs went later that day (see "The Dashboard opens with a brief"). The checks' script mode (`?sample=0`) still opens on Owner chat.
   Only the turmeric theme shows. The Theme button is gone, and the ₹500-note styles stay in `index.html`.
 - **Contacts filters in a side panel (13 Dec).** The owner found the three rows of filter buttons cluttered. A search
   box (name, business, city), a "Filters" panel that slides in from the right, and a removable pill for each filter
   that is on replace them. The slide plays only when the panel opens. The search box keeps its cursor across renders.
+- **The Dashboard opens with a brief, and GPT can word it (13 Dec).** The owner asked for a welcome line, a good word,
+  a headline for the day and whom to call, with the owner's API key. The owner also asked to remove the row of buttons
+  to the other tabs. The rules:
+  - The welcome line follows the clock. Before noon it is "Good morning", before 5 pm "Good afternoon", then "Good
+    evening". It names the business, because `OWNER` has no person's name.
+  - "Whom to call today" uses the follow-up rules and the call guard. The order is a missed promise, then a request for
+    a call back, then the 45-day limit. A reply with no date and a buyer not called yet come last. The largest amount comes first in
+    each reason. The list shows 3 buyers, each with a Call button. The headline counts all of them.
+  - With the OpenAI key, GPT words the good word and the headline. Code picks the buyers, the reasons and the count,
+    and gives them to GPT with no digit. Code refuses an answer with a digit or a long line, and then the rules'
+    words stay, with no notice. The answer stays in memory only.
+  - This changes two rules. The Dashboard now calls an AI. "A model never writes what KaasuPesu says" now covers each
+    line that a buyer or the owner hears. The brief's two lines are the one text that a model writes, and nobody
+    hears them.
+- **Phase 2 (13 Dec, the owner's list).** Phase 2 adds three parts:
+  - Real WhatsApp messages to the buyer. Today the WhatsApp bill is a mockup.
+  - A WhatsApp bot for the owner. The owner talks to KaasuPesu on WhatsApp and starts a call from the chat.
+  - A Tally integration. KaasuPesu reads the bills from Tally and calls the buyer when a bill is more than 45 days old.
+
+  The deck adds one rule to the Tally item: the owner approves the first call to each new buyer. The decision "The
+  first call to a buyer is the owner's" says so, and so do deck pages 10 and 18. The owner can remove that rule.
+  Phase 2 does not list real phone calls. Deck page 21 lists them for the full product.
 
 ## Working rules (Karpathy guidelines, applied to this folder)
 
@@ -570,6 +594,40 @@ Copy `.env.example` to `.env` and add `OPENAI_API_KEY`, `ELEVENLABS_API_KEY` and
 ## Verification log
 
 Record what was run, when, and the result. Newest first.
+
+- 2026-12-13, about 14:45, the Dashboard brief, on `round3`, not committed. The tests came first, and they failed:
+  `ownerBrief` and the brief route did not exist.
+  - `npm test`: **438/438** pass. `npm run check`: **78/78** pass, with no keys and zero console errors. The Dashboard
+    step checks the welcome line by its pattern, the headline, "Priya, John" and no row of tab buttons. The default-demo
+    step presses Call on the first row, and the call starts.
+  - Live, through `server.js` with the owner's keys on port 8805: the first run showed GPT's words. In a second run,
+    GPT's answer had a digit, and the rules' words stayed. Then the facts for GPT lost their digits. After that, 8 of
+    8 answers passed the check, and two browser runs showed GPT's words in 0.6 to 1.0 s. I viewed a screenshot of the
+    page at 1328x741 and of the brief card at 375 px.
+  - Then the headline must also name the first buyer on the list. A test for each server came first and failed. After
+    the change, `npm test` **438/438**, and a live run at both sizes showed GPT's words again.
+  - Known limits: I did not try GPT live with no buyer or with one buyer. On the seed, the brief says 2 buyers and
+    the Overview says 1 follow-up due, because the brief also counts a buyer not called yet.
+  - Not checked: Docker (with no keys, the page sends no request) and the live link. The deck page "What the code does
+    today" does not name the brief yet.
+
+- 2026-12-13, 14:27, the deck for the jury in the order of the organisers' rules page (local only, in `deck/`).
+  - The pages follow the four scored parts, and the top label of each page names its part. Every page reference in
+    the text has its new number.
+  - Page 2 does not show the ₹22,096 crore figure now. Its line on the sources page is gone too.
+  - Page 12 says 15 sample buyers, not three. The sentence about the Agents tab is gone, because the app does not
+    have that tab now.
+  - New last page, 23: a table of phase 1 (works today) and phase 2 (next).
+  - `deck/render.mjs`: 23 pages, no overflow, 0 ASD-STE100 flags in 502 sentences. `deck/textcheck.py`: 30/30.
+  - The PPTX copy passes a zip test, and python-pptx reads back 23 slides with notes. Screenshots of pages 2 and 23
+    were viewed.
+  - `notes/round3/jury-prep.md` has the new page numbers and does not mention the Agents tab now.
+
+- 2026-12-13, the AI agent layer and a test for each security control, in `docs/ARCHITECTURE.md`, on `round3`, not
+  committed. The README and `llms.txt` point to them. The section says that no model is fine-tuned.
+  - A new test in `test/server.test.js` asks the local server for 7 files that are not on its list, such as `/.env`
+    and `/server.js`. Each answers 404. The test passed at once, because it pins a rule that exists.
+  - `npm test`: **427/427** pass. Each of the 47 test names that `docs/PRD.md` cites matches a test.
 
 - 2026-12-13, 13:20, the human-like lines, on `round3`, not committed. The tests came first: 14 expected lines in
   `test/logic.test.js`, `test/round3-engine.test.js` and `scripts/check-demo.mjs` got the new words, and 11 tests

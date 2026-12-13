@@ -39,6 +39,19 @@ test('with no keys, the page opens at any address, as a judge may open the Docke
   assert.equal(await statusFor(8791, 'localhost:8791'), 200);
   const tts = await fetch('http://127.0.0.1:8791/api/tts', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{"text":"hello","language":"en-IN"}' });
   assert.equal(tts.status, 503); // no ElevenLabs key: the browser's voice speaks
+  const brief = await fetch('http://127.0.0.1:8791/api/brief', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{"part":"morning","business":"x","toCall":0,"calls":[]}' });
+  assert.equal(brief.status, 503); // no OpenAI key: the Dashboard shows the rules' brief
+});
+
+test('the server sends only the files on its list: the keys file, its own code and the notes answer 404', async (t) => {
+  const port = 8795;
+  const child = await start(port);
+  t.after(() => child.kill());
+  const paths = ['/.env', '/server.js', '/package.json', '/CLAUDE.md', '/docs/submission.md', '/test/server.test.js', '/..%2Fpackage.json'];
+  for (const path of paths) {
+    const response = await fetch(`http://127.0.0.1:${port}${path}`);
+    assert.equal(response.status, 404, path);
+  }
 });
 
 test('with an OpenAI key set, only 127.0.0.1 and localhost are answered, and the voice stays off', async (t) => {
@@ -67,6 +80,8 @@ test('with the OpenAI and ElevenLabs keys, ElevenLabs listens, and /api/stt chec
   assert.equal(notWav.status, 415);
   const badLang = await fetch('http://127.0.0.1:8796/api/stt?lang=fr', { method: 'POST', headers: { 'Content-Type': 'audio/wav' }, body: 'RIFF' });
   assert.equal(badLang.status, 400);
+  const badBrief = await fetch('http://127.0.0.1:8796/api/brief', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{"part":"night","toCall":0}' });
+  assert.equal(badBrief.status, 400); // refused before OpenAI is asked
 });
 
 // Every `import ... from '...'` and bare `import '...'` in a module, as URL paths resolved against the module's own.

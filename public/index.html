@@ -369,6 +369,25 @@
   .bill-item .status { font: 700 0.62rem var(--mono); letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
   /* Dashboard: cards in two columns on the laptop and one on a phone. A bar has one hue; past the MSME limit it has
      the warning colour and the words "past limit". */
+  /* The brief on Dashboard: the greeting, the good word, the headline and whom to call today. */
+  .brief { display: flex; flex-direction: column; gap: 6px; padding: 14px 16px; }
+  .brief p, .brief h2, .brief h3 { margin: 0; }
+  .brief-meta { font: 600 0.68rem var(--sans); color: var(--muted); }
+  .brief-hello { font: 750 1.35rem/1.15 var(--sans); letter-spacing: -0.02em; }
+  .brief-word { font: 500 0.8rem/1.4 var(--sans); color: var(--muted); }
+  .brief-headline { margin-top: 4px !important; padding: 10px 12px; border-radius: 12px; background: color-mix(in srgb, var(--accent) 16%, transparent); font: 650 0.9rem/1.35 var(--sans); }
+  .brief-source { font: 500 0.62rem/1.3 var(--sans); color: var(--muted); }
+  .brief-title { margin-top: 6px !important; font: 700 0.82rem var(--sans); }
+  .call-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+  .call-list li { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 0; border-bottom: 0.5px solid color-mix(in srgb, var(--ink) 10%, transparent); }
+  .call-list li:last-child { border-bottom: 0; }
+  .call-list .who { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+  .call-list .who strong { font: 700 0.86rem var(--sans); }
+  .call-list .who span { font: 500 0.72rem var(--sans); color: var(--muted); }
+  .call-list .who em { font: 600 0.7rem var(--sans); font-style: normal; color: var(--ink); }
+  .call-list .who em.warn { color: var(--warn); }
+  .call-list .jump { flex: none; }
+  .brief-more { font: 500 0.72rem var(--sans); color: var(--muted); }
   .dash-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; flex: none; }
   @media (max-width: 819px) { .dash-grid { grid-template-columns: minmax(0, 1fr); } }
   .dash-card { display: flex; flex-direction: column; gap: 10px; }

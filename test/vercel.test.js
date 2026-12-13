@@ -59,6 +59,7 @@ test('each AI route answers 503 without its key', async () => {
   await expectJson(call('tts', { body: { text: 'Vanakkam', language: 'ta-IN' } }), 503, { error: 'tts_not_configured' });
   await expectJson(call('extract', { body: { text: 'Ramesh-ku call pannu' } }), 503, { error: 'llm_not_configured' });
   await expectJson(call('classify', { body: { text: '30 tareekh tak' } }), 503, { error: 'llm_not_configured' });
+  await expectJson(call('brief', { body: { part: 'morning', business: 'x', toCall: 0, calls: [] } }), 503, { error: 'llm_not_configured' });
 });
 
 test('unknown routes, Wispr and wrong methods answer 404', async () => {
@@ -79,6 +80,24 @@ test('bad input is refused before any provider is called', async () => {
   await expectJson(call('extract', { body: 'text=hi', type: 'text/plain' }), 415, { error: 'json_required' });
   await expectJson(call('extract', { body: '{not json' }), 400, { error: 'bad_json' });
   await expectJson(call('classify', { body: { text: 'y'.repeat(20 * 1024) } }), 413, { error: 'too_large' });
+  await expectJson(call('brief', { body: { part: 'night', business: 'x', toCall: 0, calls: [] } }), 400, { error: 'bad_brief' });
+});
+
+test('the brief route sends the capped facts to GPT and returns its two lines only when they have no digit and name the first buyer', async () => {
+  setKeys(KEYS);
+  let answer = { good_word: 'Kaasu varum.', headline: 'Two buyers to call. Start with Priya.' };
+  let sent = null;
+  globalThis.fetch = async (url, init) => {
+    sent = JSON.parse(init.body);
+    return Response.json({ choices: [{ finish_reason: 'stop', message: { content: JSON.stringify(answer) } }] });
+  };
+  const facts = { part: 'morning', business: 'Lakshmi Fabrics', toCall: 2, calls: [{ name: 'Priya', reason: 'Promise of 15 Nov missed' }] };
+  await expectJson(call('brief', { body: facts }), 200, { goodWord: 'Kaasu varum.', headline: 'Two buyers to call. Start with Priya.' });
+  assert.ok(sent.messages[1].content.includes('Priya: Promise of 15 Nov missed'));
+  answer = { good_word: 'Kaasu varum.', headline: 'Call Priya about ₹25,000.' };
+  await expectJson(call('brief', { body: facts }), 502, { error: 'llm_unusable' });
+  answer = { good_word: 'Kaasu varum.', headline: 'Two buyers to call. Start with Ramesh.' };
+  await expectJson(call('brief', { body: facts }), 502, { error: 'llm_unusable' }); // not the first buyer on the list
 });
 
 test('the voice route sends the line to ElevenLabs with the key in its header and returns MP3 audio', async () => {

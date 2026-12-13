@@ -1,8 +1,8 @@
-// The owner's phone, Dashboard tab: the owner's numbers in one place (src/dashboard.js), in the same iOS cards as
-// Bills. The bars are plain HTML: one hue for the amounts, and the warning colour, with the words "past limit", for
+// The owner's phone, Dashboard tab: a greeting, the day's headline and whom to call, then the owner's numbers in one
+// place (src/dashboard.js), in the same iOS cards as Bills. The bars are plain HTML: one hue for the amounts, and the warning colour, with the words "past limit", for
 // bills past the 45-day MSME limit. Each bar has its value in words, and a tooltip. State in, HTML out.
-import { rupees, shortDate } from '/src/lines.js';
-import { ownerDashboard } from '/src/dashboard.js';
+import { rupees, shortDate, OWNER } from '/src/lines.js';
+import { ownerDashboard, ownerBrief, briefKey } from '/src/dashboard.js';
 import { esc } from '/ui/parts.js';
 import { statCell, cardHead, longDate, icon } from '/ui/bills-view.js';
 
@@ -13,7 +13,7 @@ export function renderDashboard(app) {
   const groupRows = d.groups.map((g) => ({ label: g.label, value: g.amount, text: `${g.count} · ${money(g.amount)}`, group: g.id }));
   const ageRows = d.aging.map((a) => ({ label: a.label, value: a.amount, text: `${a.count} · ${money(a.amount)}`, warn: a.pastLimit }));
   return `<div class="list">
-    ${renderActions()}
+    ${renderBrief(app, ownerBrief(app, new Date().getHours()))}
     ${renderKpis(app, d.kpis)}
     <div class="dash-grid">
       ${barCard('Bills by group', 'tap a bar', groupRows)}
@@ -24,14 +24,27 @@ export function renderDashboard(app) {
   </div>`;
 }
 
-// Buttons to the other tabs, so the owner can start any job from the Dashboard.
-function renderActions() {
-  const go = (tab, iconName, label, primary = false) => `<button type="button" class="jump${primary ? ' primary' : ''}" data-action="go-tab" data-value="${tab}">${icon(iconName)}<span>${label}</span></button>`;
-  return `<div class="jumps" role="group" aria-label="Go to">
-    ${go('owner', 'chat', 'New note', true)}${go('bills', 'bill', 'Bills')}${go('contacts', 'users', 'Contacts')}
-    <button type="button" class="jump" data-action="add-contact">${icon('plus')}<span>Add contact</span></button>
-    ${go('audit', 'calls', 'Audit')}
-  </div>`;
+// The brief: the greeting for the clock's hour, a good word, the headline and whom to call today. GPT may word the
+// good word and the headline (app.aiBrief, when its key matches these facts); the names, amounts and buttons are the
+// rules' own.
+function renderBrief(app, brief) {
+  const ai = app.aiBrief?.key === briefKey(brief.facts) ? app.aiBrief : null;
+  const more = brief.toCall - brief.calls.length;
+  const row = (c) => `<li>
+      <div class="who"><strong>${esc(c.name)}</strong><span>${esc(c.business)} · ${money(c.amount)}</span>
+        <em class="${c.pastLimit ? 'warn' : ''}">${esc(c.label)}${c.pastLimit && c.reason !== 'legal_limit' ? ' · past 45 days' : ''}</em></div>
+      <button type="button" class="jump primary" data-action="call-bill" data-bill="${esc(c.billId)}">${icon('call')}<span>Call</span></button>
+    </li>`;
+  return `<section class="ios-card brief" aria-label="Today">
+    <p class="brief-meta">${esc(OWNER.business)} · ${esc(longDate(app.today))}</p>
+    <h2 class="brief-hello">${esc(brief.greeting)}</h2>
+    <p class="brief-word">${esc(ai?.goodWord ?? brief.goodWord)}</p>
+    <p class="brief-headline">${esc(ai?.headline ?? brief.headline)}</p>
+    <p class="brief-source">${ai ? 'Worded by GPT and checked by code. The list below comes from your bills.' : 'From your bills, by the built-in rules.'}</p>
+    <h3 class="brief-title">Whom to call today</h3>
+    ${brief.calls.length ? `<ul class="call-list">${brief.calls.map(row).join('')}</ul>` : '<p class="empty">Nobody needs a call today.</p>'}
+    ${more > 0 ? `<p class="brief-more">${more} more on Bills.</p>` : ''}
+  </section>`;
 }
 
 function renderKpis(app, k) {

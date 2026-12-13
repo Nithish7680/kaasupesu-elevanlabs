@@ -303,10 +303,16 @@ async function contactsTab(page) {
   return 'John, Priya, Ramesh';
 }
 
-// The Dashboard shows the seed's numbers: ₹43,000 outstanding, ₹18,000 of it past 45 days, Priya's promise missed,
-// and both bills in Unpaid. The age chart has four buckets.
+// The Dashboard opens with a greeting for the hour, the day's headline and whom to call (Priya, then John), with no
+// row of buttons to the other tabs. Then the seed's numbers: ₹43,000 outstanding, ₹18,000 of it past 45 days,
+// Priya's promise missed, and both bills in Unpaid. The age chart has four buckets.
 async function dashboard(page) {
   await openTab(page, 'dashboard');
+  const brief = (await textOf(page, '#owner-screen [aria-label="Today"]')).replace(/\s+/g, ' ');
+  expectEqual(/Good (morning|afternoon|evening)/.test(brief), true, `the greeting in "${brief}"`);
+  expectIncludes(brief, '2 buyers to call today. Start with Priya: ₹25,000, promise of 15 Nov missed.', 'the headline');
+  expectEqual((await page.locator('#owner-screen .call-list .who strong').allTextContents()).join(', '), 'Priya, John', 'whom to call');
+  expectEqual(await page.locator('#owner-screen .jumps').count(), 0, 'the row of buttons to the other tabs');
   const overview = (await textOf(page, '#owner-screen [aria-label="Overview"]')).replace(/\s+/g, ' ');
   ['₹43,000', '₹18,000', '0 of 1'].forEach((part) => expectIncludes(overview, part, 'the overview'));
   expectIncludes(await textOf(page, '#owner-screen [aria-label="Bills by group"]'), '2 · ₹43,000', 'Bills by group');
@@ -373,6 +379,13 @@ async function sampleBills(page) {
   await waitText(page, '#owner-screen .audit-sheet', 'Transcript');
   await page.locator('#owner-screen .audit-sheet .sheet-close').click();
   expectEqual(await page.locator('#owner-screen .audit-sheet').count(), 0, 'open transcript sheets after Close');
+  await openTab(page, 'dashboard'); // Call on the first row of "Whom to call today" starts that buyer's call
+  const first = await textOf(page, '#owner-screen .call-list li:first-child .who strong');
+  await page.locator('#owner-screen .call-list li:first-child button[data-action="call-bill"]').click();
+  await waitText(page, '#buyer-screen .caller', 'On call');
+  expectIncludes(await textOf(page, '#buyer-label'), first, 'the buyer label after Call on the Dashboard');
+  for (let i = 0; i < 2; i += 1) await press(page, '#buyer-screen .chips', 'Stay silent');
+  await waitText(page, '#buyer-screen .caller', 'Call ended');
   await openTab(page, 'owner');
   await page.goto(`${page.url().split('?')[0]}?sample=0`); // back to the script mode for the last Round 2 step
   return chips;
@@ -400,12 +413,12 @@ export function round3Steps(page) {
       ['after "Reset demo", a reload also starts from 20 November with the seed bills and no UPI ID', () => resetCleared(page)],
       ['Bills shows one button for each group with its count; "Paid" shows no bill, and "All" shows both again', () => billFilters(page)],
       ['the Contacts tab lists John, Priya and Ramesh with what each owes; a tap opens John\'s sheet, and Close shuts it', () => contactsTab(page)],
-      ['the Dashboard shows ₹43,000 outstanding, ₹18,000 past 45 days, both bills unpaid and four age buckets', () => dashboard(page)],
+      ['the Dashboard greets the owner, says to call Priya then John, has no row of tab buttons, and shows ₹43,000 outstanding, ₹18,000 past 45 days and four age buckets', () => dashboard(page)],
       ['"John pay pannittaaru" in Owner chat, then "Aamaa", marks John\'s bill Paid', () => chatPaid(page)],
       ['Priya says "inime call pannaadheenga": the call ends, Bills says "Asked not to call", and Call again is refused', () => stopCalling(page)],
       ['a WhatsApp bill above ₹1,00,000 keeps its Pay now link and says the UPI limit; one of ₹40,000 does not', () => upiLimit(page)],
       ['when the browser refuses to save, the date still moves and a quiet note says so', () => saveRefused(page)],
-      ['the default demo has 14 bills and 15 contacts; the Contacts filters and jump buttons work; on Audit, "Last month" and "Dispute" leave Abdul\'s call, and its sheet opens and closes', () => sampleBills(page)],
+      ['the default demo has 14 bills and 15 contacts; the Contacts filters and jump buttons work; on Audit, "Last month" and "Dispute" leave Abdul\'s call, and its sheet opens and closes; Call on the Dashboard starts a call', () => sampleBills(page)],
     ],
   };
 }

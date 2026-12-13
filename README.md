@@ -96,6 +96,9 @@ The browser keeps the bills, the date, the UPI ID, the borrowing rate and the in
 
 ## Where the AI is
 
+The AI agent layer, step by step with its fallbacks, is in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md#the-ai-agent-layer).
+No model is fine-tuned.
+
 The AI hears and understands people. The code decides what happens next. KaasuPesu speaks only approved lines.
 
 - **Understanding.** GPT (`gpt-6-luna`) reads the owner's Tanglish note: who to call, how much, the bill date and
@@ -111,6 +114,9 @@ The AI hears and understands people. The code decides what happens next. KaasuPe
   - On a call to a customer about money, a model could invent an amount, a date or a legal threat, and one bad
     line could cost the owner that customer.
   - The line about the MSME law has to be exactly right every time.
+- **The Dashboard brief.** The code picks whom to call today and why. With the OpenAI key, GPT words a good word and
+  a headline from those facts. The code gives GPT no digit and refuses an answer with a digit, so every amount and
+  date on the screen comes from the code. Nobody hears these two lines. With no key, the built-in rules write them.
 
 What GPT adds, checked on 28 Nov by typing lines that aren't in the script into the app's own conversation code,
 with a real OpenAI key (see the verification log in [CLAUDE.md](CLAUDE.md)):

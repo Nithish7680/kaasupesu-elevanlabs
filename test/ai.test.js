@@ -7,7 +7,7 @@ import { TODAY } from '../src/lines.js';
 import {
   MODEL, TTS_MODEL, TTS_VOICES, LISTEN_LANGUAGES, buildExtractRequest, buildClassifyRequest, readJsonResult,
   validateClassification, validateExtraction, buildTtsRequest, buildSttBody, readSttResult,
-  STT_MODEL, buildElevenSttForm, readElevenSttResult,
+  STT_MODEL, buildElevenSttForm, readElevenSttResult, readBriefFacts, buildBriefRequest, validateBrief,
 } from '../src/ai.js';
 
 const answer = (json, extra = {}) => ({
@@ -132,4 +132,56 @@ test('ElevenLabs answers are read defensively, with the language as a two-letter
   assert.deepEqual(readElevenSttResult({ text: 'yes', language_code: 'constructor' }), { transcript: 'yes', language: null });
   assert.equal(readElevenSttResult({ detail: { status: 'missing_permissions' } }), null);
   assert.equal(readElevenSttResult(null), null);
+});
+
+// The Dashboard brief: GPT words the good word and the headline from facts the code chose; code keeps every number.
+const BRIEF_FACTS = Object.freeze({
+  part: 'afternoon', business: 'Lakshmi Fabrics', toCall: 2,
+  calls: [{ name: 'Priya', reason: 'missed a promise' }, { name: 'John', reason: 'not called yet, past the legal limit' }],
+});
+
+test('the brief request asks GPT, with no reasoning and a strict schema, for a good word and a headline from the facts', () => {
+  const body = buildBriefRequest(BRIEF_FACTS);
+  assert.equal(body.model, MODEL);
+  assert.equal(body.reasoning_effort, 'none');
+  assert.equal(body.response_format.json_schema.strict, true);
+  assert.deepEqual(body.response_format.json_schema.schema.required, ['good_word', 'headline']);
+  const user = body.messages[1].content;
+  ['afternoon', 'Lakshmi Fabrics', 'Priya: missed a promise', 'John: not called yet, past the legal limit', 'Buyers to call today: two']
+    .forEach((part) => assert.ok(user.includes(part), part));
+  assert.equal(/\d/.test(user), false, 'no digit for GPT to copy');
+  assert.ok(buildBriefRequest({ ...BRIEF_FACTS, toCall: 0 }).messages[1].content.includes('Buyers to call today: none'));
+  assert.ok(buildBriefRequest({ ...BRIEF_FACTS, toCall: 37 }).messages[1].content.includes('Buyers to call today: more than twenty'));
+  assert.match(body.messages[0].content, /Never write digits/);
+});
+
+test('readBriefFacts keeps only what the brief needs, caps it, and refuses a bad part of the day or count', () => {
+  assert.deepEqual(readBriefFacts(BRIEF_FACTS), BRIEF_FACTS);
+  const long = readBriefFacts({ ...BRIEF_FACTS, business: 'B'.repeat(500), extra: 'x',
+    calls: [...Array(9)].map((_, i) => ({ name: `N${'n'.repeat(200)}${i}`, reason: 'r'.repeat(300), amount: 5 })) });
+  assert.equal(long.business.length, 80);
+  assert.equal(long.calls.length, 3);
+  assert.deepEqual(Object.keys(long.calls[0]), ['name', 'reason']);
+  assert.ok(long.calls[0].name.length <= 60 && long.calls[0].reason.length <= 80);
+  assert.equal('extra' in long, false);
+  [{ ...BRIEF_FACTS, part: 'night' }, { ...BRIEF_FACTS, toCall: -1 }, { ...BRIEF_FACTS, toCall: 1.5 }, { ...BRIEF_FACTS, toCall: 5000 }, null, 'x']
+    .forEach((bad) => assert.equal(readBriefFacts(bad), null, JSON.stringify(bad)));
+});
+
+test('validateBrief keeps two clean lines that name the first buyer, and refuses digits, line breaks, empty or long lines', () => {
+  const ok = { good_word: 'Kaasu varum. Steady calls bring the money home.', headline: 'Two buyers need a call today. Start with Priya, whose promise slipped.' };
+  const check = (x) => validateBrief(x, BRIEF_FACTS);
+  assert.deepEqual(readJsonResult(answer(ok), check), { goodWord: ok.good_word, headline: ok.headline });
+  assert.equal(readJsonResult(answer({ ...ok, headline: 'Two buyers need a call today. Start with John.' }), check), null, 'not the first buyer');
+  assert.equal(readJsonResult(answer({ ...ok, headline: 'No calls today. Rest easy.' }), (x) => validateBrief(x, { ...BRIEF_FACTS, toCall: 0, calls: [] })) === null, false);
+  [
+    { ...ok, headline: 'Call Priya about ₹25,000 today.' },
+    { ...ok, headline: 'Priya promised the 15th.' },
+    { ...ok, headline: 'Priya promised the ௧௫th.' },
+    { ...ok, good_word: 'Good day.\nCall now.' },
+    { ...ok, headline: '   ' },
+    { ...ok, headline: 'word '.repeat(40) },
+    { ...ok, good_word: 'x'.repeat(101) },
+    { good_word: ok.good_word },
+  ].forEach((bad) => assert.equal(readJsonResult(answer(bad), check), null, JSON.stringify(bad)));
 });

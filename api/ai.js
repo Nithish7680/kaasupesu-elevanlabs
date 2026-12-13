@@ -117,11 +117,19 @@ async function classify(request, { openai }) {
   return askOpenAi(openai, ai.buildClassifyRequest(requireText(body.text, LIMITS.text), asked), ai.validateClassification);
 }
 
+async function brief(request, { openai }) {
+  if (!openai) throw new HttpError(503, 'llm_not_configured');
+  const facts = ai.readBriefFacts(await readJson(request));
+  if (!facts) throw new HttpError(400, 'bad_brief');
+  return askOpenAi(openai, ai.buildBriefRequest(facts), (x) => ai.validateBrief(x, facts));
+}
+
 const ROUTES = {
   'GET config': (request, { openai, elevenlabs }) => reply(200, { stt: false, tts: Boolean(elevenlabs), llm: Boolean(openai) }),
   'POST tts': speak,
   'POST extract': extract,
   'POST classify': classify,
+  'POST brief': brief,
 };
 
 const visitorOf = (request) =>

@@ -133,6 +133,64 @@ export function validateExtraction(x) {
   };
 }
 
+// --- The Dashboard brief ------------------------------------------------------------------------------
+// GPT words two lines at the top of the owner's Dashboard: a good word and the day's headline. The code picks whom
+// to call and why (src/dashboard.js); GPT only words it, and an answer with any digit is refused, so every amount,
+// date and count on the screen still comes from the code. Nothing here is spoken to a buyer.
+
+export const BRIEF_PARTS = Object.freeze(['morning', 'afternoon', 'evening']);
+const BRIEF_LIMITS = Object.freeze({ business: 80, name: 60, reason: 80, calls: 3, toCall: 999, goodWord: 100, headline: 180 });
+
+const BRIEF_SYSTEM = `You write two short lines for the top of a dashboard that an Indian small-business owner opens to chase unpaid bills from buyers. The owner reads them in one glance.
+- good_word: one warm, encouraging sentence for the owner for this part of the day, at most 12 words. Plain English; you may use one Tamil word in English letters. No flattery and no emoji.
+- headline: one sentence of at most 22 words that says what matters today: how many buyers to call, whom to start with, and why.
+Use only the facts given. Never invent a name, a reason, a date or an amount. Never write digits: the screen shows the amounts and dates. Write a count as a word.`;
+
+const BRIEF_SCHEMA = {
+  type: 'object',
+  additionalProperties: false,
+  required: ['good_word', 'headline'],
+  properties: { good_word: { type: 'string' }, headline: { type: 'string' } },
+};
+
+/** The facts the browser sends, cut to what the brief needs, or null when the part of the day or the count is wrong. */
+export function readBriefFacts(body) {
+  if (!body || typeof body !== 'object' || !BRIEF_PARTS.includes(body.part)) return null;
+  const { toCall } = body;
+  if (!Number.isInteger(toCall) || toCall < 0 || toCall > BRIEF_LIMITS.toCall) return null;
+  const calls = (Array.isArray(body.calls) ? body.calls : []).slice(0, BRIEF_LIMITS.calls)
+    .map((c) => ({ name: clean(c?.name, BRIEF_LIMITS.name), reason: clean(c?.reason, BRIEF_LIMITS.reason) }))
+    .filter((c) => c.name);
+  return { part: body.part, business: clean(body.business, BRIEF_LIMITS.business), toCall, calls };
+}
+
+// The count in words, as the answer must have no digit and GPT copies what it is given.
+const COUNT_WORDS = Object.freeze(['none', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten',
+  'eleven', 'twelve', 'thirteen', 'fourteen', 'fifteen', 'sixteen', 'seventeen', 'eighteen', 'nineteen', 'twenty']);
+const countInWords = (n) => COUNT_WORDS[n] ?? 'more than twenty';
+
+export function buildBriefRequest(facts) {
+  const list = facts.calls.map((c) => `- ${c.name}: ${c.reason}`).join('\n') || '- nobody';
+  const content = `Part of the day: ${facts.part}\nBusiness: ${facts.business}\nBuyers to call today: ${countInWords(facts.toCall)}\nFirst on the list, most urgent first:\n${list}`;
+  return request(BRIEF_SYSTEM, content, 'owner_brief', BRIEF_SCHEMA);
+}
+
+// One line, not empty, not too long, and no digit in any script.
+const briefLine = (value, max) => {
+  const text = typeof value === 'string' ? value.trim() : '';
+  return text && text.length <= max && !/[\p{Nd}\r\n]/u.test(text) ? text : null;
+};
+
+// The headline must also name the first buyer on the list, so it says what the list below says.
+export function validateBrief(x, facts) {
+  if (!x || typeof x !== 'object') return null;
+  const goodWord = briefLine(x.good_word, BRIEF_LIMITS.goodWord);
+  const headline = briefLine(x.headline, BRIEF_LIMITS.headline);
+  const first = facts?.calls?.[0]?.name;
+  if (headline && first && !headline.toLowerCase().includes(first.toLowerCase())) return null;
+  return goodWord && headline ? { goodWord, headline } : null;
+}
+
 // Wispr Flow speech-to-text: base64 16 kHz WAV, the languages to expect, and context that helps it get names
 // and short answers right: the contact names, and the question KaasuPesu just asked.
 export function buildSttBody(wavBytes, languages, { dictionary, asked = '' }) {

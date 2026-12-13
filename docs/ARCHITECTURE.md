@@ -7,8 +7,9 @@
 
 1. **A pure core, a thin shell.** Every decision lives in pure functions (`src/`), tested in Node without a
    browser or a network. The screen and the server only move data in and out.
-2. **A model never writes what KaasuPesu says.** Every line is a fixed string per language in `src/lines.js`.
-   Models only read and label what people say.
+2. **A model never writes what KaasuPesu says.** Every line that a buyer or the owner hears is a fixed string per
+   language in `src/lines.js`. Models read and label what people say. The one text that a model writes is the good
+   word and the headline of the Dashboard brief. Nobody hears them, and code refuses an answer with a digit.
 3. **Code has the last word.** A model's label is checked against the eight intents and its dates are resolved
    again by code, so a model can't record a promise the buyer didn't make.
 4. **Every AI part is optional.** With no keys, the app runs on browser speech and built-in rules. When a
@@ -137,6 +138,27 @@ keeps its own date, which the owner moves with "Next day" and "+1 week". The bro
 bills, the contacts and the UPI ID (`src/store.js`, version 1). On load the code checks the saved data, and it
 starts again from the seed data when a check fails. "Reset demo" clears the saved data.
 
+## The AI agent layer
+
+KaasuPesu uses general models as they are: no model is fine-tuned. The work is in the agent layer around them. Each
+step has a fallback, so the demo also runs with no key.
+
+| Step | Part | What it does | Fallback or limit |
+|---|---|---|---|
+| 1. Listen | `src/audio.js`, `src/ai.js`, `/api/stt` in `server.js` | Turns speech in a 16 kHz WAV file into text, with the contact names as hints. | Chrome's speech recognition, or typed text |
+| 2. Read | `src/ai.js` (GPT with a strict JSON schema) | Reads the owner's note, and labels the buyer's reply as one of 8 reply types. | The rules in `src/parse.js` |
+| 3. Check | `src/ai.js`, `src/parse.js` | Checks each label against the 8 reply types, and works out each date again. A negated or hedged date, or one more than 90 days ahead, is vague, not a promise. | An answer that fails the check goes to the rules. A vague reply gets a question for a date. |
+| 4. Decide | `src/flows.js` (`ownerStep`, `callStep`) | Chooses the next step. A read-back and a yes come before any call. | None needed: it uses no model |
+| 5. Speak | `src/lines.js`, `src/ai.js` (ElevenLabs) | Speaks fixed lines with a tone tag. A model never writes what KaasuPesu says. | The browser's voice |
+| 6. Follow up | `src/followups.js` | Calls again after a missed promise, a call-back request or a reply with no date, at most 3 times for a bill. | It never calls about a paid or disputed bill, or a buyer who is paused or asked not to be called |
+| 7. Report | `src/flows.js` (`summarizeCall`), `src/audit.js`, `src/dashboard.js` | Writes the summary from fixed lines, and sets an Audit level by rules that anyone can check. | None needed: it uses no model |
+| 8. Brief | `src/dashboard.js` (`ownerBrief`), `src/ai.js`, `/api/brief` | Picks whom to call today by the follow-up rules. GPT words a good word and a headline from facts with no digit. | Code refuses an answer with a digit or a long line, and the rules' words stay |
+
+We tuned and measured the layer in three ways. Each mistake in the owner's rehearsals became a test that failed first,
+then a fix. ElevenLabs spoke each form of an amount and a date, and two OpenAI transcription models checked what it
+said. On 6 lines outside the script, GPT with these checks read all 6 correctly, and the rules alone read 4. The
+verification log in [CLAUDE.md](../CLAUDE.md) has the details and the dates.
+
 ## Security
 
 - The server listens on `HOST`, 127.0.0.1 by default. When a key is set, it answers only `Host: 127.0.0.1:PORT`
@@ -159,6 +181,19 @@ starts again from the seed data when a check fails. "Reset demo" clears the save
   `ELEVENLABS_API_KEY` from the Vercel project's Environment Variables, applies the same input checks as the
   server, offers no Wispr route, and allows 300 AI calls an hour per visitor address in each instance. A public
   link spends its keys for anyone who opens it, so they should carry a spend limit.
+
+### How each control is tested
+
+| Control | Test or check |
+|---|---|
+| The keys stay on the server, and an error reply never holds a key | `test/vercel.test.js`, and a key scan before each push |
+| The server sends only the files on its list | `test/server.test.js` for the local server, `test/vercel.test.js` for the live link |
+| With a key set, the local server answers only `localhost` and `127.0.0.1` | `test/server.test.js` |
+| Bad input is refused before any AI call | `test/vercel.test.js`, `test/server.test.js` |
+| One visitor gets at most 300 AI calls an hour on the live link | `test/vercel.test.js` |
+| A damaged or edited save loads the demo data again, never broken data | `test/store.test.js` |
+| Docker never gets keys | `docker-compose.yml` passes no keys, and `.dockerignore` keeps `.env` out. The verification log in [CLAUDE.md](../CLAUDE.md) has the check. |
+| The app uses no outside packages | `package.json` lists no dependencies |
 
 ## When things fail
 
