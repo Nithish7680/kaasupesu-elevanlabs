@@ -120,6 +120,26 @@ The organisers' FAQ, read on 8 Dec, says Round 3 continues Round 2: teams keep b
 submitted. The detailed instructions come closer to the day, so until they arrive the Round 3 goal is ours: the
 complete build of the Round 1 idea (`docs/round1.md`, Activities 1 and 3), not only the Activity 2 prototype.
 
+### The finale rules (read 13 Dec)
+
+The owner pasted the organisers' page (Scaler × Wispr, "India Runs on Voice") on the day.
+
+- Submit between 1:30 and 2:30 pm on a Google Form: the GitHub link, a PowerPoint deck and, as an option, a live link.
+- Evaluation round 1 (2:30 to 4:30 pm): a 4-minute slot with a mentor. It has 2 to 3 minutes of live demo, then
+  questions. Complete the core task live, then show the strongest feature.
+- Mentors ask which parts we built ourselves, what happens when the voice or AI service fails, and who the user is.
+- The top 15 teams are announced by 5 pm. Evaluation round 2: 6 minutes on stage for a jury of 7, with the deck and a
+  live demo. A recorded video does not count as a demo.
+- The jury scores four criteria at 25% each: the problem and the market, the competitive edge and adoption, the
+  technical depth, and the risks.
+- The rubric, pasted later on 13 Dec: each juror gives 0 to 10 on each criterion. The four questions, word for word:
+  "Who is the user, how big is the pain, and how big is the market?", "Why would users switch to this, and can
+  others copy it?", "Does the live product deliver, and does the build fit the problem?" and "Do you know what could
+  kill it, and do you answer straight?"
+- The deck for the finale is `deck/KaasuPesu-pitch-deck-round3-jury.pdf` (21 pages). Page 12 tells why owners
+  switch and if others can copy KaasuPesu. Page 18 names five risks. `notes/round3/jury-prep.md` has the stage plan
+  and the answers to likely questions. Both stay on the owner's Mac.
+
 ### Rules for Round 3 work
 
 - **Everything is on the `round3` branch, and that branch stays on the owner's laptop** (the owner's call, 8 Dec).
@@ -186,6 +206,61 @@ buyer's screen on a second device, sign-in. The research for it is in `notes/rou
   owner's review like the rest (see "Assumptions to check").
 - **Saved data is the browser's storage**, because it works the same under `npm start`, Docker and the live link,
   none of which has a disk the app may write to in all three. It is checked on load and has a version.
+- **The ROI meter never invents a rate (13 Dec).** The owner types their own yearly borrowing rate on Settings. With no
+  rate, the meter shows the rupees recovered and the days against the national average, and no interest figure.
+  Interest saved is simple interest on each paid bill: the amount, times the rate, times (73 minus the days to pay),
+  divided by 365. A bill paid after 73 days counts against the total. The 73 days is the Recordent 2026 figure in
+  `docs/round1.md`. A bill counts only when it has a paid day. The screen calls the figure an estimate.
+- **An invoice number is optional and typed (13 Dec).** The owner types it in "Bill page" on Bills. It shows on the
+  bill card, in the simulated WhatsApp bill and in the complaint draft. Nothing asks for it by voice, because a wrong
+  number would need a read-back step. The two seed bills carry demo numbers, as they carry demo amounts. The app holds
+  the number and no copy of the invoice, so the complaint draft still lists "A copy of each invoice" as needed.
+- **The page type is Plus Jakarta Sans (13 Dec).** The owner chose it. It is self-hosted from the two Google Fonts
+  subsets (latin and latin-ext), with the SIL OFL licence beside it in `public/fonts/`. The Bricolage Grotesque files
+  are gone. The logo wordmark stays as outlined paths. The rupee sign comes from the new font: in a browser its width
+  differs from the fallback font's.
+- **The Agents tab shows the pipeline (13 Dec).** The owner asked for AI agents that collect the information, on a
+  tab of their own. The tab shows five agents: the Listener, the Reader, the Caller, the Scribe and the Chaser. Each
+  card shows what the agent collected, what it runs on (the AI path or the rules) and its fallback. `src/agents.js`
+  reads the cards from the state the screen already holds, so the tab adds no data and calls no AI. It answers two
+  questions in the finale rules: what we built on top of the APIs, and what happens when a voice or AI service fails.
+- **The Audit tab shows how sure KaasuPesu can be of each call (13 Dec).** The owner asked for an audit table with
+  the confidence of each call, the whole transcript, a note about the summary and the saved data. No call has a
+  confidence value: GPT gives a label and no score, and the rules give no score. Thus `src/audit.js` sets a level by
+  rules that anyone can check:
+  - Low: the call ended with no clear answer (two silences or two unclear replies).
+  - Medium: KaasuPesu asked again, or a detail that the outcome needs is empty (for example, "paid" with no reference).
+  - High: neither.
+
+  The row lists its reasons and shows no percentage. Fixed lines write the summary, and the tab says so. The rule
+  has two limits. A weak detail, such as "ok" as a reference, counts as captured. A call does not save which reader
+  (GPT or the rules) labelled each reply.
+- **Each spoken message keeps its speech score, and each call keeps the owner's note (13 Dec).** The owner asked for
+  both. Chrome's speech recognition gives a confidence for each result. The app keeps the lowest, to two places. A 0
+  counts as no score, because some browsers give 0 when they do not know. Typed text and Wispr text have no score.
+  The score does not change the level: no data sets a fair limit, and most replies have no score. The owner's note
+  is the list of the owner's messages from the idle or ready step to the call. Only a call that the owner starts from
+  Owner chat gets it. An automatic follow-up and a call from Bills get none. Both are optional fields of the saved
+  call, so older saved data still loads.
+- **Bills groups the bills by promise (13 Dec).** The owner asked for active, unpaid, paid and call-back bills apart,
+  and chose these rules. A paid bill is Paid. A buyer paused by the owner, or who asked not to be called, is Paused.
+  If the buyer asked for a call later in the last call, the bill is in Call back. A promise for today or a later day
+  is an Active call. All other bills are Unpaid: not called yet, a missed promise, a dispute or no clear answer. A row
+  of buttons above the bills shows one group, or all. `src/groups.js` holds the rules.
+- **Sample bills come from a button (13 Dec).** The owner chose it. "Load sample bills" on Settings adds 12 sample
+  buyers, with bills in every group. The seed stays as it is, so the scripted demo, its checks and the deck page
+  "What the code does today" (it names three sample buyers) stay true. The five sample calls replay through the call
+  engine, so they pass the saved-data checks. "Reset demo" removes them.
+- **The bottom bar holds only the demo controls (13 Dec).** The owner asked to remove the status line, the "Today"
+  label and the prototype note. The demo's date shows beside the clock on the laptop and on the phone, and KaasuPesu
+  works from that date. The status line and the prototype note moved to Settings, so the Round 2 notice "OpenAI key
+  not set" stays on the page. The rate and the UPI ID moved to Settings too. The ☰ menu lists Owner chat, Dashboard,
+  Bills, Contacts, Agents, Audit and Settings.
+- **A contact sheet and the Dashboard tab (13 Dec).** The owner asked for both, and for 5 more sample buyers. A tap on
+  a contact opens a sheet with the buyer's totals and one card for each bill. The Dashboard reads the same state as
+  Bills (`src/dashboard.js`), so it adds no data and calls no AI. The owner asked for a dashboard like ORAI Business
+  Suite. Its connector needs a sign-in, so I did not see it. The layout is a common one: KPI tiles, two bar charts and
+  two lists.
 
 ## Working rules (Karpathy guidelines, applied to this folder)
 
@@ -208,7 +283,7 @@ buyer's screen on a second device, sign-in. The research for it is in `notes/rou
 | 16 kHz WAV for Wispr | `src/audio.js` | Pure encoder; the browser resamples its recording and this writes the file. |
 | Live check of the keyed path | `scripts/smoke.js` | `npm run smoke`; needs the keys in `.env`. |
 | Browser check of the demo | `scripts/check-demo.mjs`, `check-page.mjs`, `check-round3.mjs` | `npm run check`: the scripted demo and the Round 3 steps in headless Chromium at 1328x741 and 375 px, with no keys. Needs playwright-core and a headless Chromium on the machine (`PLAYWRIGHT_CORE`, `CHROME_BIN`). |
-| Round 3 logic | `src/followups.js`, `src/stats.js`, `src/interest.js`, `src/complaint.js`, `src/upi.js`, `src/store.js`, `src/actions.js` | Pure, tested in Node: follow-ups and the call guard, the numbers, the MSME interest, the complaint draft, the UPI link, the saved data, the owner's actions. |
+| Round 3 logic | `src/followups.js`, `src/stats.js`, `src/interest.js`, `src/complaint.js`, `src/upi.js`, `src/store.js`, `src/actions.js`, `src/roi.js`, `src/invoice.js`, `src/agents.js`, `src/audit.js`, `src/groups.js`, `src/sample.js`, `src/dashboard.js` | Pure, tested in Node: follow-ups and the call guard, the numbers, the MSME interest, the complaint draft, the UPI link, the saved data, the owner's actions, the ROI meter, the invoice number and the bill page, the Agents tab, the Audit tab, the groups on Bills, the rows and the sheet on Contacts, the sample bills, and the Dashboard. |
 | Local server | `server.js` | Node built-ins only. Listens on `HOST` (127.0.0.1 by default). Keys never reach the browser. |
 | Live link's AI routes | `api/ai.js`, `vercel.json`, `.vercelignore` | One Vercel Function (Web `fetch` signature) for config, voice and reading, with keys from the Vercel project's Environment Variables. Repeats `server.js`'s HTTP glue on purpose, so `server.js` and the Docker image stay unchanged; both share `src/ai.js`. |
 | Container | `Dockerfile`, `docker-compose.yml`, `.dockerignore` | Node 22 and the app's files, no install step. Listens on 0.0.0.0 and never gets keys. |
@@ -224,6 +299,8 @@ Two paths:
   and close variants, not free speech.
 - **AI, keys in `.env`.** Wispr Flow's REST API transcribes (16 kHz WAV; it listens for Tamil and English from
   the owner, or the buyer's language and English, with the contact names and the last question as context).
+  With no Wispr key, ElevenLabs Scribe v2 transcribes the same WAV with the ElevenLabs key (13 Dec). It detects the
+  language itself and gets the contact names as key terms. `/api/config` then says `stt: 'elevenlabs'`.
   ElevenLabs Eleven v4 (`eleven_v4`) speaks, with a voice made for calls in each language and a tone tag on each line. OpenAI `gpt-6-luna` (Chat Completions, reasoning effort `none`, strict JSON
   schema) reads the owner's note and labels the buyer's reply. Each key turns on its own part. Code re-checks every
   label against the eight intents and re-resolves every date; any error, refusal or unreadable answer falls back
@@ -314,7 +391,8 @@ decisions and the verification log instead of copying them.
   does and lights up the five steps of the demo as the app reaches them (the note, the read-back, the call, the
   WhatsApp bill, the summary). The phones look like phones: a status bar, an app bar on the owner's, a lock screen
   with the time until KaasuPesu rings, then a caller screen, and the bill shaped like a WhatsApp message. Type is
-  Bricolage Grotesque, self-hosted (SIL OFL, licence beside it in `public/fonts/`), served by `server.js` and by
+  Bricolage Grotesque, self-hosted (SIL OFL, licence beside it in `public/fonts/`; replaced by Plus Jakarta Sans on
+  13 Dec, see "The page type" under the Round 3 decisions), served by `server.js` and by
   `vercel.json`, so no font comes from another site. The wide layout fits itself to the window, as browser zoom
   would: it is laid out for about 1300 by 990 px and scales down on a smaller screen (75% on the owner's 1322 by 746
   window, the zoom the owner chose by hand), never below 65% and never above 100%; narrow windows stack instead.
@@ -430,22 +508,24 @@ than one owner. Round 3 added the interest estimate, the complaint draft and sav
   The rules' example is `3000:3000`; we keep `8787:8787`, because they open whichever port the file names.
 - The rule that your own code is written during the event: the prototype was first built on 26 Nov, during
   Round 1 (the event opened on 5 Nov), and every commit is from 27 Nov or later. We read that as during the event.
-- The scoring from the first version of the form (voice-first 30%, India relevance 25%, working product 25%,
-  originality 20%) still applies; the current pages don't repeat it.
+- (13 Dec) The finale scores four criteria at 25% each (see "The finale rules"). The weights of the first form no
+  longer apply.
 - The deck is read as text, so every point must be selectable text, not an image.
 - The deck's per-minute cost for speech recognition ($0.006) is OpenAI's estimate from its March 2025 launch of
   that model, not checked again on 28 Nov. Its voice cost uses ElevenLabs' estimate that 1,000 characters are about
-  a minute of speech (the four samples on 28 Nov: 14 to 16 characters a second). Its launch plan and its ₹499 price are
-  proposals for the pilot, not results.
+  a minute of speech (the four samples on 28 Nov: 14 to 16 characters a second). Its launch plan is a proposal for the pilot,
+  not a result. Its price (changed 13 Dec) is a fee on each paid bill, not ₹499 a month. The pilot sets the share.
 - The Hindi and Tamil lines in `src/lines.js` need a native speaker's review before anyone hears them for real.
 - The Wispr path works with a real key: untested. On 27 Nov the user couldn't create an organisation or an API key
   on platform.wisprflow.ai (the API needs Wispr's approval), so `WISPR_API_KEY` stays empty and speech uses the
   browser's recognition. Anything in `WISPR_API_KEY` sends every recording to Wispr, with no fallback.
 - Which script Wispr returns for Tanglish and Hinglish is unknown until a real run. If Tamil script breaks the
   owner's read-back or amount choice, set `LISTEN_LANGUAGES.owner` in `src/ai.js` to `['en']`.
-- The ElevenLabs voices (Tarini for Hindi, Yazhini for Tamil, Harini for English) are library voices that ElevenLabs added to
-  the owner's voices on first use. Whether they sound natural is the owner's call (plan step 6): listen before
-  recording.
+- The ElevenLabs voices changed on 13 Dec, by the owner's choice: Vidya (Hindi, `6V9kz8WiEZCuxIP4zw8F`) and Nila (Tamil,
+  `V9LCAAi4tTlqe9JadbCo`) are library voices made for calls, and English uses the owner's own cloned voice "Nithish"
+  (`le66jexmEWZtAIET5ppr`). The old English voice, Harini, is labelled a Tamil voice in the account. The clone exists
+  only in the owner's account, so with another ElevenLabs key the English line fails and the browser's voice speaks.
+  Each new voice spoke one test line (200, MP3); whether they sound natural is the owner's call: listen first.
 - Browser voices: desktop Chrome usually has Hindi but not Tamil; without a Tamil voice the app speaks the
   Roman line with an en-IN voice.
 
@@ -465,6 +545,114 @@ Copy `.env.example` to `.env` and add `OPENAI_API_KEY`, `ELEVENLABS_API_KEY` and
 ## Verification log
 
 Record what was run, when, and the result. Newest first.
+
+- 2026-12-13, 12:22, the ElevenLabs key and speech-to-text. A 4.8 s spoken note (16 kHz mono PCM16 WAV, made with
+  macOS `say`) went to `/v1/speech-to-text` with `scribe_v2` and `scribe_v1`. Both answered 401
+  `missing_permissions`: the key in `.env` does not have the `speech_to_text` permission. No code changed.
+  - 12:28: the owner gave the same key (ends `e78e`) the Speech to Text permission. The same note came back word for
+    word from `scribe_v2` in 1.2 s, and with key terms as "Ramesh, Sharma Garments, 40,000, October 12".
+  - Then ElevenLabs Scribe became the listener on `round3`, not committed. The tests came first and failed (the
+    exports did not exist, `/api/config` said `stt: false`, the Listener card said Wispr). After the change:
+    `npm test` **430/430**, and `npm run check` **80/80** with no keys and zero console errors.
+  - Live, through `server.js` on port 8801 with the keys: the startup line says "listening: ElevenLabs Scribe", and
+    `/api/config` is `{"stt":"elevenlabs","tts":true,"llm":true}`. Three notes made with macOS voices came back in
+    0.6 to 1.0 s: the English note as above, "30 तारीख तक कर देंगे" (Hindi) and "ஆமா கால் பண்ணு" (Tamil).
+  - Not checked: a real person in a browser with the microphone, Docker (`server.js` changed, but with no keys the
+    path is the same), and the live link, which still has no listener.
+
+- 2026-12-13, the story pop-up, on `round3`, not committed. The owner asked for it to start the demo.
+  - "The story" in the bottom-left dock opens it, and so does the page at `/#story`. "Start the demo" and "Close"
+    hide it. It uses only HTML and CSS (`:target`), with no script and no new file for the server to serve.
+  - `node scripts/check-story.mjs`: 12/12 pass, with zero console errors.
+  - `npm test`: 421/421. `npm run check`: 78/78.
+  - A screenshot at 1328x741 was viewed.
+
+- 2026-12-13, the contact sheet, the Dashboard tab and 5 more sample buyers, on `round3`, not committed. The tests
+  came first, and 5 of them failed: `src/dashboard.js` and `contactDetail` did not exist, and the sample tests
+  expected 12 buyers.
+  - `npm test`: **427/427** pass.
+  - `npm run check`: **80/80** pass at 1328x741 and 375 px, with zero console errors, page errors and failed
+    requests. The new steps: John's sheet opens and closes, and the Dashboard shows the seed's numbers.
+  - I viewed screenshots at 1328x741 of the Dashboard with the sample bills and of Sunita's sheet.
+  - Not checked: Docker with these files.
+
+- 2026-12-13, the Settings and Contacts tabs, the groups on Bills, the sample bills and the bottom bar, on `round3`,
+  not committed. The tests came first, and they failed: `src/groups.js` and `src/sample.js` did not exist. The
+  browser steps for the Settings tab failed first too (36 of 72).
+  - `npm test`: **421/421** pass, with 11 in `test/groups.test.js` and 7 in `test/sample.test.js`.
+  - `npm run check`: **78/78** pass at 1328x741 and 375 px, with zero console errors, page errors and failed
+    requests. The new steps: the rate and the UPI ID on Settings, the row of group buttons, the Contacts tab, and
+    "Load sample bills" (9 bills: Active calls 1, Unpaid 2, Call back 1, Paused 2, Paid 3).
+  - I viewed screenshots at 1328x741: Settings, Bills with the sample bills, Contacts, and the date beside the
+    clock on both devices. The bottom bar did not cover a device, with the story shown or hidden.
+  - Not checked: Docker with these files, and a real microphone. No spoken line changed.
+
+- 2026-12-13, the deck for the jury (local only, in `deck/`). The deck has two new pages: page 12 (why owners switch,
+  and can others copy it) and page 18 (five risks). The test counts are new, and so is a line about the Agents tab.
+  - Page 3 now has the Tiruppur figures: about ₹44,700 crore of exports in 2024-25, about 70% to the EU and the US,
+    about 10% to the UK, and ₹27,000 to ₹30,000 crore of sales inside India. The reports differ, so the page gives
+    ranges. Page 21 names the sources.
+  - `deck/render.mjs`: 21 pages, no overflow, 0 ASD-STE100 flags in 450 sentences.
+  - `deck/textcheck.py` with pypdf: 27/27 sections and sample sentences.
+  - Screenshots of pages 7, 12 and 18 were viewed.
+  - The risk about TRAI comes from `notes/round3/phone-call.md`, section 6, which the primary sources gave on 8 Dec.
+  - The PPTX copy passes a zip test, and python-pptx reads back 21 slides with notes. Nobody opened it in
+    PowerPoint or Keynote yet.
+  - `npm run check`: 70/70. `npm test`: 372 pass, 1 fail. The fail is `test/audit.test.js`, which imports
+    `src/audit.js`. Another session did not write that file yet.
+
+- 2026-12-13, the Audit tab, the speech score and the owner's note, on `round3`, not committed. The tests came
+  first, and they failed: the module did not exist, and the store dropped the new fields. Before the build, the ECC
+  tdd-guide agent replayed each test call through the real engine. It found no wrong expectation, and 7 cases came
+  from its report.
+  - `npm test`: **403/403** pass, with 31 in `test/audit.test.js`.
+  - `npm run check`: **72/72** pass at 1328x741 and 375 px, with zero console errors, page errors and failed
+    requests. A new step opens the Audit tab after the scripted demo. Ramesh's call is High, with the owner's note,
+    the transcript and the saved fields, and nothing scrolls sideways. A second run failed 38 of 72 at the invoice
+    step: two boxes had the id `invoice-b-priya`. Another session changed `public/ui/bills-view.js` at 11:28, during
+    that run, and this change does not touch that file. The Audit step passed in both runs.
+  - A scratch run used a fake browser speech recognizer. The owner's spoken note shows "voice, score 0.81", and the
+    buyer's spoken reply shows "voice, score 0.66". The row shows "lowest speech score 0.66". The run had zero
+    console errors, and the screenshots at 1328x741 look correct.
+  - Docker: I built the image from the current files with no keys and ran it on port 8798. It serves the page,
+    `/src/audit.js` and `/ui/audit-view.js` with 200, also by IP. `/api/config` is all false. An `npm start` server
+    held port 8787, so I did not run `docker compose up` itself.
+  - Code review by the ECC code-reviewer agent: it stopped early because of a cost hook. It found 0 CRITICAL,
+    0 HIGH and 2 LOW issues in the two new files. I fixed one LOW issue, with a test that failed first: a score
+    that rounds to 0.00 now counts as no score. Not fixed: a Medium row with only an empty detail still says "Clear
+    on the first ask". I checked its other leads by hand. The view escapes the gloss. Only a call from Owner chat
+    gets the owner's note. The Wispr path never reads the browser's score.
+  - Not checked: a real microphone in Chrome. This change adds no spoken line, so no native speaker check is new.
+
+- 2026-12-13, the Agents tab, on `round3`, not committed. The test was written first and failed: the module did not
+  exist.
+  - `npm test`: **368/368** pass.
+  - `npm run check`: **70/70** pass at 1328x741 and 375 px, with zero console errors, page errors and failed
+    requests. A new step checks the five cards after the scripted demo: the Reader has Ramesh, ₹40,000, 12 October
+    and Hindi, and the Caller has Promised, 30 November and the bill sent.
+  - A screenshot at 1328x741 of the read-back was viewed. The end of the call was read as page text.
+  - `docker compose up -d --build` on the working tree, with no keys: the page, `/src/agents.js`, `/src/roi.js`,
+    `/src/invoice.js`, `/ui/agents-view.js` and the new font answer 200, at `localhost` and with
+    `Host: 192.168.1.20:8787`. `/api/config` is all false, and the log says both keys are not set. The image holds
+    only `package.json`, `public`, `server.js` and `src`, so no `.env`. `docker compose down` removed it.
+  - No key value and no key-shaped string is in the 28 changed or new files.
+
+- 2026-12-13, the ROI meter, the invoice number and the Plus Jakarta Sans font, on `round3`, not committed. The tests
+  were written first and failed: the two modules did not exist, and the store and complaint tests pinned the old shapes.
+  - `npm test`: **352/352** pass (320 before). The two seed bills carry demo invoice numbers.
+  - `npm run check`: **68/68** pass at 1328x741 and 375 px, with zero console errors, page errors and failed
+    requests. Two new steps: the ROI meter (₹18,000 recovered, 7 days sooner, ₹62 at 18%, a bad rate refused) and the
+    invoice number (the seed number shown, a bad number refused and kept in the box, a good number on the bill; both
+    kept after a reload and cleared by Reset demo).
+  - A look in a browser: both font subsets load, and the rupee sign has the new font's own width. A screenshot at
+    1328x741 was viewed.
+  - A code review by a separate agent found 0 CRITICAL, 0 HIGH, 0 MEDIUM and 3 LOW issues. Fixed, the first with a
+    failing test: a rate with many decimals was stored as 1e-7; the ROI label was not escaped; "1 days sooner". Not
+    fixed: the new-bill literal in `src/flows.js` has no `invoiceNo: null`. The store reads it as null.
+  - Not checked: `docker compose up` (Docker was not running), the real voices, and any native-speaker review. No
+    new spoken line was added.
+  - Known limit: the meter counts a bill marked paid on the buyer's word, because nothing checks a bank. The screen
+    says so.
 
 - 2026-12-09, Round 3 step 1 on `round3`. Agents built it in two waves, and the orchestrator checked it.
   - `npm test`: **311/311** pass.

@@ -2,6 +2,7 @@
 // Pure: each function returns a new object, or the one it was given when nothing changes, and never changes its
 // argument. A field that old saved data lacks counts as empty.
 import { isIsoDay } from './interest.js';
+import { parseInvoiceNo } from './invoice.js';
 
 const PAID_SOURCES = Object.freeze(['buyer', 'owner', 'upi']);
 
@@ -22,6 +23,20 @@ export function markPaid(bill, paidDate, source) {
   if (!PAID_SOURCES.includes(source)) throw new TypeError(`source must be one of ${PAID_SOURCES.join(', ')}`);
   if (bill.paid && bill.paidDate) return bill;
   return { ...bill, paid: true, paidDate, paidSource: source };
+}
+
+/**
+ * The bill with its invoice number set, or removed when invoiceNo is null. The same bill when nothing changes.
+ * @param {object} bill
+ * @param {string|null} invoiceNo at most 24 letters, digits, spaces or / . _ -, starting with a letter or digit
+ * @returns {object}
+ */
+export function setInvoiceNo(bill, invoiceNo) {
+  requireObject(bill, 'bill');
+  const parsed = invoiceNo === null ? { ok: true, value: null } : parseInvoiceNo(invoiceNo);
+  if (!parsed.ok) throw new TypeError('invoiceNo must be up to 24 letters, digits, spaces or / . _ -, starting with a letter or digit');
+  if ((bill.invoiceNo ?? null) === parsed.value) return bill;
+  return { ...bill, invoiceNo: parsed.value };
 }
 
 /**

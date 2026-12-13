@@ -7,6 +7,7 @@ import { TODAY } from '../src/lines.js';
 import {
   MODEL, TTS_MODEL, TTS_VOICES, LISTEN_LANGUAGES, buildExtractRequest, buildClassifyRequest, readJsonResult,
   validateClassification, validateExtraction, buildTtsRequest, buildSttBody, readSttResult,
+  STT_MODEL, buildElevenSttForm, readElevenSttResult,
 } from '../src/ai.js';
 
 const answer = (json, extra = {}) => ({
@@ -84,9 +85,9 @@ test('the ElevenLabs request speaks each line with the voice for its language, a
   assert.deepEqual(hindi.body, { text: '[warmly] नमस्ते', model_id: TTS_MODEL, voice_settings: { stability: 0.5 } });
   assert.equal(hindi.url, `https://api.elevenlabs.io/v1/text-to-speech/${TTS_VOICES['hi-IN']}?output_format=mp3_44100_128`);
   assert.equal(buildTtsRequest('नमस्ते', 'hi-IN').body.text, 'नमस्ते'); // no tone, no tag
-  assert.equal(TTS_VOICES['hi-IN'], 'kiaJRdXJzloFWi6AtFBf'); // Tarini, a calm and assertive recovery-call voice
-  assert.equal(TTS_VOICES['ta-IN'], 'mGboHvCVOXWYeFL8KTR0'); // Yazhini, a warm voice for human-like calling agents
-  assert.equal(TTS_VOICES['en-IN'], 'Nda4CxqYPMJ65wadFnhJ'); // Harini, Indian English
+  assert.equal(TTS_VOICES['hi-IN'], '6V9kz8WiEZCuxIP4zw8F'); // Vidya, firm yet courteous, made for collections
+  assert.equal(TTS_VOICES['ta-IN'], 'V9LCAAi4tTlqe9JadbCo'); // Nila, warm and natural Tamil customer care
+  assert.equal(TTS_VOICES['en-IN'], 'le66jexmEWZtAIET5ppr'); // Nithish, the owner's own cloned voice
   assert.ok(buildTtsRequest('வணக்கம்', 'ta-IN', { format: 'pcm_16000' }).url.endsWith('output_format=pcm_16000'));
   assert.throws(() => buildTtsRequest('hello', 'fr-FR'));
   assert.throws(() => buildTtsRequest('hello', 'en-IN', { tone: 'shouting' })); // only the tones the lines use
@@ -108,4 +109,27 @@ test('Wispr answers are read defensively', () => {
   assert.deepEqual(readSttResult({ text: ' 30 tareekh ', detected_language: 'hi' }), { transcript: '30 tareekh', language: 'hi' });
   assert.equal(readSttResult({ detail: 'No audio data provided!' }), null);
   assert.equal(readSttResult(null), null);
+});
+
+test('the ElevenLabs form sends the WAV to Scribe v2 with the names to spell right, and lets Scribe hear the mix of languages', async () => {
+  const wav = new Uint8Array([82, 73, 70, 70]); // "RIFF"
+  const form = buildElevenSttForm(wav, { keyterms: ['Ramesh', 'Sharma Garments'] });
+  assert.equal(STT_MODEL, 'scribe_v2');
+  assert.equal(form.get('model_id'), 'scribe_v2');
+  assert.deepEqual(form.getAll('keyterms'), ['Ramesh', 'Sharma Garments']);
+  assert.equal(form.get('tag_audio_events'), 'false'); // "(laughs)" in a transcript would reach the rules as words
+  assert.equal(form.has('language_code'), false); // Tanglish and Hinglish: one fixed language would lose the English words
+  const file = form.get('file');
+  assert.equal(file.type, 'audio/wav');
+  assert.equal(Buffer.from(await file.arrayBuffer()).toString('latin1'), 'RIFF');
+  assert.deepEqual(buildElevenSttForm(wav, { keyterms: [] }).getAll('keyterms'), []);
+});
+
+test('ElevenLabs answers are read defensively, with the language as a two-letter code', () => {
+  assert.deepEqual(readElevenSttResult({ text: ' 30 tareekh ', language_code: 'hin' }), { transcript: '30 tareekh', language: 'hi' });
+  assert.deepEqual(readElevenSttResult({ text: 'ஆமா', language_code: 'tam' }), { transcript: 'ஆமா', language: 'ta' });
+  assert.deepEqual(readElevenSttResult({ text: 'yes', language_code: 'fra' }), { transcript: 'yes', language: null });
+  assert.deepEqual(readElevenSttResult({ text: 'yes', language_code: 'constructor' }), { transcript: 'yes', language: null });
+  assert.equal(readElevenSttResult({ detail: { status: 'missing_permissions' } }), null);
+  assert.equal(readElevenSttResult(null), null);
 });

@@ -11,14 +11,17 @@ export { VOICE_TONES };
 export const OPENAI_CHAT_URL = 'https://api.openai.com/v1/chat/completions';
 export const ELEVENLABS_TTS_URL = 'https://api.elevenlabs.io/v1/text-to-speech';
 export const WISPR_STT_URL = 'https://platform-api.wisprflow.ai/api/v1/dash/api';
+export const ELEVENLABS_STT_URL = 'https://api.elevenlabs.io/v1/speech-to-text';
+export const STT_MODEL = 'scribe_v2';
 export const TONES = Object.freeze(['calm', 'annoyed', 'unsure']);
 export const LANGUAGE_CODES = Object.freeze(['hi-IN', 'ta-IN', 'en-IN']);
 // What Wispr listens for: the owner speaks Tanglish; each buyer speaks their saved language, often mixed with English.
 export const LISTEN_LANGUAGES = Object.freeze({ owner: ['ta', 'en'], hi: ['hi', 'en'], ta: ['ta', 'en'], en: ['en'] });
-// The voice KaasuPesu speaks each language with, from the ElevenLabs library: voices made for human-sounding calls.
-const HINDI_VOICE = 'kiaJRdXJzloFWi6AtFBf'; // Tarini, calm and assertive, made for collection and follow-up calls
-const TAMIL_VOICE = 'mGboHvCVOXWYeFL8KTR0'; // Yazhini, friendly and warm, made for human-like calling agents
-const ENGLISH_VOICE = 'Nda4CxqYPMJ65wadFnhJ'; // Harini, Indian English
+// The voice KaasuPesu speaks each language with (the owner's choice, 13 Dec): two ElevenLabs library voices made for
+// calls, and the owner's own cloned voice for English.
+const HINDI_VOICE = '6V9kz8WiEZCuxIP4zw8F'; // Vidya, firm yet courteous, made for recovery and collections
+const TAMIL_VOICE = 'V9LCAAi4tTlqe9JadbCo'; // Nila, warm and natural Tamil customer care
+const ENGLISH_VOICE = 'le66jexmEWZtAIET5ppr'; // Nithish, the owner's own cloned voice (Indian English)
 export const TTS_VOICES = Object.freeze({ 'hi-IN': HINDI_VOICE, 'ta-IN': TAMIL_VOICE, 'en-IN': ENGLISH_VOICE });
 
 const MAX_OUTPUT_TOKENS = 400;
@@ -144,6 +147,26 @@ export function buildSttBody(wavBytes, languages, { dictionary, asked = '' }) {
 export function readSttResult(json) {
   if (typeof json?.text !== 'string') return null;
   return { transcript: json.text.trim(), language: typeof json.detected_language === 'string' ? json.detected_language : null };
+}
+
+// ElevenLabs Scribe speech-to-text: the same 16 kHz WAV as a multipart form, with the names Scribe should spell
+// right. No language is set: the owner speaks Tanglish and buyers mix English in, so Scribe detects it.
+export function buildElevenSttForm(wavBytes, { keyterms }) {
+  const form = new FormData();
+  form.append('model_id', STT_MODEL);
+  form.append('tag_audio_events', 'false');
+  for (const term of keyterms) form.append('keyterms', term);
+  form.append('file', new Blob([wavBytes], { type: 'audio/wav' }), 'note.wav');
+  return form;
+}
+
+// Scribe names the language in three letters (ISO 639-3); the app uses two.
+const SCRIBE_LANGUAGES = Object.freeze({ eng: 'en', hin: 'hi', tam: 'ta' });
+
+export function readElevenSttResult(json) {
+  if (typeof json?.text !== 'string') return null;
+  const code = json.language_code;
+  return { transcript: json.text.trim(), language: Object.hasOwn(SCRIBE_LANGUAGES, code) ? SCRIBE_LANGUAGES[code] : null };
 }
 
 // ElevenLabs text-to-speech: the voice for the line's language, MP3 unless a format is given, and the line's tone as

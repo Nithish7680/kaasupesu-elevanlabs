@@ -1,5 +1,5 @@
 // Local server for the KaasuPesu prototype. Serves the screen and, when keys are set in .env, forwards speech
-// to Wispr Flow, reading to OpenAI and voice to ElevenLabs. Listens on 127.0.0.1 unless HOST says otherwise (the
+// to Wispr Flow or ElevenLabs Scribe, reading to OpenAI and voice to ElevenLabs. Listens on 127.0.0.1 unless HOST says otherwise (the
 // Docker image sets 0.0.0.0 and never gets keys); keys never reach the browser.
 import http from 'node:http';
 import { readFile } from 'node:fs/promises';
@@ -17,6 +17,9 @@ const PORT = Number(process.env.PORT) || 8787;
 const OPENAI_KEY = process.env.OPENAI_API_KEY ?? '';
 const WISPR_KEY = process.env.WISPR_API_KEY ?? '';
 const ELEVENLABS_KEY = process.env.ELEVENLABS_API_KEY ?? '';
+// Who listens: Wispr when its key is set, else ElevenLabs Scribe with the voice's key. Only with GPT reading on,
+// because both may write Tamil or Devanagari, which the rules can't read.
+const STT_BY = !OPENAI_KEY ? null : WISPR_KEY ? 'wispr' : ELEVENLABS_KEY ? 'elevenlabs' : null;
 const TIMEOUT_MS = 20_000;
 const LIMITS = { json: 16 * 1024, audio: 5 * 1024 * 1024, text: 2000, speech: 1000, asked: 300, contacts: 50 };
 // Names Wispr should spell right: every saved contact and business, and the owner's own.
@@ -36,6 +39,18 @@ const STATIC = new Map([
   ['/src/interest.js', ['src/interest.js', JS]],
   ['/src/complaint.js', ['src/complaint.js', JS]],
   ['/src/actions.js', ['src/actions.js', JS]],
+  ['/src/roi.js', ['src/roi.js', JS]],
+  ['/src/invoice.js', ['src/invoice.js', JS]],
+  ['/src/agents.js', ['src/agents.js', JS]],
+  ['/src/groups.js', ['src/groups.js', JS]],
+  ['/src/sample.js', ['src/sample.js', JS]],
+  ['/src/dashboard.js', ['src/dashboard.js', JS]],
+  ['/ui/agents-view.js', ['public/ui/agents-view.js', JS]],
+  ['/src/audit.js', ['src/audit.js', JS]],
+  ['/ui/audit-view.js', ['public/ui/audit-view.js', JS]],
+  ['/ui/settings-view.js', ['public/ui/settings-view.js', JS]],
+  ['/ui/contacts-view.js', ['public/ui/contacts-view.js', JS]],
+  ['/ui/dashboard-view.js', ['public/ui/dashboard-view.js', JS]],
   ['/ui/parts.js', ['public/ui/parts.js', JS]],
   ['/ui/net.js', ['public/ui/net.js', JS]],
   ['/ui/voice.js', ['public/ui/voice.js', JS]],
@@ -44,7 +59,8 @@ const STATIC = new Map([
   ['/ui/buyer-view.js', ['public/ui/buyer-view.js', JS]],
   ['/ui/bills-view.js', ['public/ui/bills-view.js', JS]],
   ['/ui/save.js', ['public/ui/save.js', JS]],
-  ['/fonts/bricolage-grotesque.woff2', ['public/fonts/bricolage-grotesque.woff2', 'font/woff2']],
+  ['/fonts/plus-jakarta-sans-latin.woff2', ['public/fonts/plus-jakarta-sans-latin.woff2', 'font/woff2']],
+  ['/fonts/plus-jakarta-sans-latin-ext.woff2', ['public/fonts/plus-jakarta-sans-latin-ext.woff2', 'font/woff2']],
 ]);
 const HEADERS = {
   'X-Content-Type-Options': 'nosniff',
@@ -127,8 +143,9 @@ async function callProvider(label, url, auth, body) {
   try {
     response = await fetch(url, {
       method: 'POST',
-      headers: { ...auth, 'Content-Type': 'application/json' },
-      body: JSON.stringify(body),
+      // A form (ElevenLabs speech-to-text) sets its own multipart Content-Type; everything else is JSON.
+      headers: body instanceof FormData ? auth : { ...auth, 'Content-Type': 'application/json' },
+      body: body instanceof FormData ? body : JSON.stringify(body),
       signal: AbortSignal.timeout(TIMEOUT_MS),
     });
   } catch (err) {
@@ -145,9 +162,20 @@ async function callProvider(label, url, auth, body) {
 
 const jsonOf = (response) => response.json().catch(() => null);
 
+async function wisprTranscript(audio, lang, asked) {
+  const body = ai.buildSttBody(audio, ai.LISTEN_LANGUAGES[lang], { dictionary: STT_DICTIONARY, asked });
+  return ai.readSttResult(await jsonOf(await callProvider('wispr', ai.WISPR_STT_URL, bearer(WISPR_KEY), body)));
+}
+
+// Scribe takes no languages or question: it detects the language and gets the names as key terms.
+async function elevenTranscript(audio) {
+  const form = ai.buildElevenSttForm(audio, { keyterms: STT_DICTIONARY });
+  return ai.readElevenSttResult(await jsonOf(await callProvider('elevenlabs', ai.ELEVENLABS_STT_URL, { 'xi-api-key': ELEVENLABS_KEY }, form)));
+}
+
 // The browser sends 16 kHz WAV plus who is speaking (lang) and the question KaasuPesu just asked (asked).
 async function handleStt(req, res) {
-  if (!WISPR_KEY) throw new HttpError(503, 'stt_not_configured');
+  if (!STT_BY) throw new HttpError(503, 'stt_not_configured');
   const type = String(req.headers['content-type'] ?? '').split(';')[0].trim().toLowerCase();
   if (type !== 'audio/wav') throw new HttpError(415, 'wav_required');
   const params = new URL(req.url ?? '/', `http://${HOST}`).searchParams;
@@ -156,8 +184,7 @@ async function handleStt(req, res) {
   const audio = await readBody(req, LIMITS.audio);
   if (audio.toString('latin1', 0, 4) !== 'RIFF' || audio.toString('latin1', 8, 12) !== 'WAVE') throw new HttpError(400, 'not_wav');
   const asked = (params.get('asked') ?? '').slice(0, LIMITS.asked);
-  const body = ai.buildSttBody(audio, ai.LISTEN_LANGUAGES[lang], { dictionary: STT_DICTIONARY, asked });
-  const result = ai.readSttResult(await jsonOf(await callProvider('wispr', ai.WISPR_STT_URL, bearer(WISPR_KEY), body)));
+  const result = STT_BY === 'wispr' ? await wisprTranscript(audio, lang, asked) : await elevenTranscript(audio);
   if (!result) throw new HttpError(502, 'stt_unusable');
   sendJson(res, 200, result);
 }
@@ -204,9 +231,9 @@ async function handleClassify(req, res) {
 
 // --- Server ---------------------------------------------------------------------------------------
 
-// Wispr listening is offered only with GPT reading on: Wispr may write Tamil or Devanagari, which the rules can't read.
+// Listening is offered only with GPT reading on (see STT_BY); stt names who listens: 'wispr', 'elevenlabs' or false.
 const ROUTES = {
-  'GET /api/config': (req, res) => sendJson(res, 200, { stt: Boolean(WISPR_KEY && OPENAI_KEY), tts: Boolean(ELEVENLABS_KEY), llm: Boolean(OPENAI_KEY) }),
+  'GET /api/config': (req, res) => sendJson(res, 200, { stt: STT_BY ?? false, tts: Boolean(ELEVENLABS_KEY), llm: Boolean(OPENAI_KEY) }),
   'POST /api/stt': handleStt,
   'POST /api/tts': handleTts,
   'POST /api/extract': handleExtract,
@@ -240,7 +267,8 @@ server.listen(PORT, HOST, () => {
   console.log(`KaasuPesu prototype: http://${SHOWN_HOST}:${PORT}`);
   const voice = ELEVENLABS_KEY ? `ElevenLabs (${ai.TTS_MODEL})` : 'browser';
   const reading = OPENAI_KEY ? `OpenAI (${ai.MODEL})` : 'built-in rules';
-  console.log(`  listening: ${WISPR_KEY && OPENAI_KEY ? 'Wispr Flow' : 'browser'} · voice: ${voice} · reading: ${reading}`);
+  const listening = { wispr: 'Wispr Flow', elevenlabs: 'ElevenLabs Scribe' }[STT_BY] ?? 'browser';
+  console.log(`  listening: ${listening} · voice: ${voice} · reading: ${reading}`);
   if (!OPENAI_KEY) console.log('  OpenAI key not set: GPT reading is off (see the README, "Environment variables").');
   if (!ELEVENLABS_KEY) console.log(`  ElevenLabs key not set: the browser's voice speaks (see the README, "Environment variables").`);
 });

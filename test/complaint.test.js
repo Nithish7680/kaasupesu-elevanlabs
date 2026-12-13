@@ -144,6 +144,16 @@ test('buildComplaint rejects a missing bill, buyer or owner', () => {
   assert.throws(() => buildComplaint({ bill: johnBill(), contact: JOHN, today: TODAY }), /owner/);
 });
 
+test('the complaint carries the invoice number when the bill has one, and no line when it has none', () => {
+  const withNo = buildComplaint({ bill: johnBill({ invoiceNo: 'LF-2026/094' }), contact: JOHN, owner: OWNER, today: TODAY });
+  assert.equal(withNo.bill.invoiceNo, 'LF-2026/094');
+  assert.match(complaintText(withNo), /^Invoice number: LF-2026\/094$/m);
+
+  const without = buildComplaint({ bill: johnBill(), contact: JOHN, owner: OWNER, today: TODAY });
+  assert.equal('invoiceNo' in without.bill, false);
+  assert.doesNotMatch(complaintText(without), /Invoice number/);
+});
+
 test('the draft text says it awaits approval and that nothing has been filed', () => {
   const bill = johnBill({
     calls: [call('2026-11-12', 'promised', '2026-11-16')],

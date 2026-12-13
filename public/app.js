@@ -9,15 +9,25 @@ import { addDays } from '/src/parse.js';
 import { WAV_RATE, encodeWav } from '/src/audio.js';
 import { initialOwnerState, ownerStep, startCall, callStep, summarizeCall, applyCallOutcome } from '/src/flows.js';
 import { mayCall, dueFollowUps, followUpDue } from '/src/followups.js';
-import { markPaid, setPaused, applyContactOutcome } from '/src/actions.js';
+import { markPaid, setPaused, applyContactOutcome, setInvoiceNo } from '/src/actions.js';
 import { isUpiId } from '/src/upi.js';
+import { parseRatePercent } from '/src/roi.js';
+import { parseInvoiceNo } from '/src/invoice.js';
 import { esc, initials, clockNow } from '/ui/parts.js';
 import { postJson, postAudio } from '/ui/net.js';
 import { connectVoice, speakAll, ttsUrl, playTurns } from '/ui/voice.js';
-import { initLayout, initTheme } from '/ui/theme.js';
+import { initLayout, initTheme, initNav, initStory } from '/ui/theme.js';
 import { renderOwner, renderSteps } from '/ui/owner-view.js';
 import { renderBuyer, buyerLabel } from '/ui/buyer-view.js';
 import { renderBills } from '/ui/bills-view.js';
+import { renderAgents } from '/ui/agents-view.js';
+import { renderAudit } from '/ui/audit-view.js';
+import { renderSettings } from '/ui/settings-view.js';
+import { renderContacts } from '/ui/contacts-view.js';
+import { renderDashboard } from '/ui/dashboard-view.js';
+import { BILL_FILTERS } from '/src/groups.js';
+import { addSampleData } from '/src/sample.js';
+import { speechScore, nextOwnerNote } from '/src/audit.js';
 import { loadSaved, saveState, clearSaved } from '/ui/save.js';
 
 const MIN_RECORDING_MS = 1000; // a recording under one second counts as a failed one
@@ -31,7 +41,7 @@ const FREE_TEXT_STEPS = new Set(['idle', 'collecting', 'correcting', 'ready']);
 const WEEK_DAYS = 7; // what the "+1 week" demo control adds
 // What is saved in this browser, and what a first visit (or a reset) starts from.
 const SAVED_FIELDS = ['today', 'bills', 'contacts', 'settings'];
-const SEED = Object.freeze({ today: TODAY, bills: BILLS, contacts: CONTACTS, settings: Object.freeze({ upiId: '' }) });
+const SEED = Object.freeze({ today: TODAY, bills: BILLS, contacts: CONTACTS, settings: Object.freeze({ upiId: '', borrowRatePercent: null }) });
 // Why a call does not start, in one line (the reasons of mayCall in src/followups.js).
 const REFUSALS = {
   paid: (c) => `Not calling ${c.name}: this bill is paid.`,
@@ -44,6 +54,16 @@ const UPI_NOTES = {
   saved: 'Saved. The Pay now link in the WhatsApp bill pays this UPI ID.',
   removed: 'UPI ID removed. The WhatsApp bill shows no link.',
 };
+const RATE_NOTES = {
+  bad: 'That is not a rate. Write a number above 0 and up to 100, for example 18.',
+  saved: 'Saved. The ROI meter works out the interest saved at this rate.',
+  removed: 'Rate removed. The ROI meter shows no interest figure.',
+};
+const INVOICE_NOTES = {
+  bad: 'That is not an invoice number. Use up to 24 letters, digits, spaces or / . _ - and start with a letter or digit.',
+  saved: 'Saved. The number is on the bill page, the WhatsApp bill and the complaint draft.',
+  removed: 'Invoice number removed.',
+};
 
 const $stage = document.getElementById('stage');
 const $owner = document.getElementById('owner-screen');
@@ -54,12 +74,10 @@ const $buyerLabel = document.getElementById('buyer-label');
 const $ownerSub = document.getElementById('owner-sub');
 const $steps = document.getElementById('steps');
 const STACKED = window.matchMedia('(max-width: 819px)'); // the two phones stack on a narrow screen
-const $mode = document.getElementById('mode');
 const $sound = document.getElementById('sound');
 const $toast = document.getElementById('toast');
 const $waNotice = document.getElementById('wa-notice');
 const $tabs = document.querySelectorAll('[data-tab]');
-const $demoDate = document.getElementById('demo-date');
 const $dayNext = document.getElementById('day-next');
 const $weekNext = document.getElementById('week-next');
 const $demoReset = document.getElementById('demo-reset');
@@ -69,6 +87,7 @@ const $saveNote = document.getElementById('save-note');
 function startState() {
   return {
     tab: 'owner',
+    billFilter: 'all',
     config: { stt: false, tts: false, llm: false },
     sound: true,
     busy: false,
@@ -78,11 +97,17 @@ function startState() {
     bills: SEED.bills,
     settings: SEED.settings,
     upiNote: null,
+    rateNote: null,
+    invoiceNote: null,
+    openBillPage: null,
+    openContact: null,
     openComplaint: null,
     chat: [{ who: 'bot', line: ownerLines.greeting() }],
     owner: initialOwnerState(),
     call: null,
     openBill: null,
+    openAudit: null, // the Audit tab row that is open, as 'billId:callIndex'
+    ownerNote: [], // the owner's messages of the note in progress; a call the owner starts saves them
   };
 }
 
@@ -154,10 +179,10 @@ async function tryPost(url, body) {
 // --- Listening ------------------------------------------------------------------------------------
 // With a Wispr key: record, convert to 16 kHz WAV and send to /api/stt. Without: the browser's en-IN recognition.
 
-const mic = { target: null, stopping: false, startedAt: 0, ready: Promise.resolve(), stream: null, recorder: null, chunks: [], recognition: null, transcript: '' };
+const mic = { target: null, stopping: false, startedAt: 0, ready: Promise.resolve(), stream: null, recorder: null, chunks: [], recognition: null, transcript: '', score: null };
 
 function resetMic() {
-  Object.assign(mic, { target: null, stopping: false, stream: null, recorder: null, chunks: [], recognition: null, transcript: '' });
+  Object.assign(mic, { target: null, stopping: false, stream: null, recorder: null, chunks: [], recognition: null, transcript: '', score: null });
   update({ listening: null });
 }
 
@@ -168,7 +193,7 @@ function startListening(target) {
     notice(`The microphone works only on localhost or HTTPS: open http://localhost${location.port ? `:${location.port}` : ''}, or type.`);
     return;
   }
-  Object.assign(mic, { target, startedAt: performance.now(), chunks: [], transcript: '' });
+  Object.assign(mic, { target, startedAt: performance.now(), chunks: [], transcript: '', score: null });
   update({ listening: target });
   mic.ready = app.config.stt ? openRecorder() : openRecognition();
 }
@@ -204,7 +229,9 @@ async function openRecognition() {
   recognition.continuous = true;
   recognition.interimResults = false;
   recognition.onresult = (event) => {
-    mic.transcript = Array.from(event.results).map((result) => result[0].transcript).join(' ');
+    const results = Array.from(event.results);
+    mic.transcript = results.map((result) => result[0].transcript).join(' ');
+    mic.score = speechScore(results.map((result) => result[0].confidence)); // kept for the Audit tab
   };
   recognition.onerror = (event) => console.warn('Speech recognition error:', event.error);
   recognition.start();
@@ -274,6 +301,7 @@ async function stopListening() {
   const heldMs = performance.now() - mic.startedAt;
   let text = '';
   let audioUrl = null;
+  let score = null; // only the browser's recognition gives a score; Wispr gives none
   if (mic.recorder) {
     const blob = await stopRecorder();
     if (heldMs >= MIN_RECORDING_MS && blob.size > 0) {
@@ -288,23 +316,25 @@ async function stopListening() {
   } else if (mic.recognition) {
     await stopRecognition();
     text = heldMs >= MIN_RECORDING_MS ? mic.transcript : '';
+    score = text ? mic.score : null;
   }
   if (run !== demoRun) return;
   resetMic();
-  if (target === 'owner') await ownerSays(text, 'speech', audioUrl);
-  else await buyerSays(text, 'speech', audioUrl);
+  if (target === 'owner') await ownerSays(text, 'speech', audioUrl, score);
+  else await buyerSays(text, 'speech', audioUrl, score);
 }
 
 // --- The owner's side -----------------------------------------------------------------------------
 
-async function ownerSays(raw, source, audioUrl = null) {
+async function ownerSays(raw, source, audioUrl = null, score = null) {
   if (app.busy) return;
   const text = String(raw ?? '').trim();
   if (!text) {
     applyOwner({ kind: 'silence' });
     return;
   }
-  update({ chat: [...app.chat, { who: 'owner', text, source, audioUrl }], busy: true });
+  const ownerNote = nextOwnerNote(app.ownerNote, app.owner.step, { text, source, score });
+  update({ chat: [...app.chat, { who: 'owner', text, source, audioUrl }], ownerNote, busy: true });
   const run = demoRun;
   const extracted = app.config.llm && FREE_TEXT_STEPS.has(app.owner.step)
     ? await tryPost('/api/extract', { text, contacts: app.contacts.map((c) => ({ name: c.name, business: c.business })) })
@@ -334,7 +364,7 @@ function applyOwner(input) {
   });
   speakAll(replies);
   // The call screen opens at once; its lines queue behind "Seri, ... call pannren" instead of waiting on it.
-  if (ready) beginCall(ready.id);
+  if (ready) beginCall(ready.id, null, app.ownerNote);
 }
 
 // The owner's commands in Owner chat: mark a bill paid, pause or resume KaasuPesu's calls to a buyer.
@@ -350,8 +380,8 @@ function commandsFrom(events) {
 // --- The call -------------------------------------------------------------------------------------
 
 // Every call starts here, the owner's and the automatic ones, and goes through mayCall first.
-// auto: null for the owner's call, or { reason } for an automatic follow-up.
-function beginCall(billId, auto = null) {
+// auto: null for the owner's call, or { reason } for an automatic follow-up. ownerNote: what the owner said to start it.
+function beginCall(billId, auto = null, ownerNote = []) {
   if (app.call && !app.call.state.ended) {
     notice('Finish the current call first.');
     return;
@@ -369,7 +399,7 @@ function beginCall(billId, auto = null) {
   const call = {
     billId, contactId: contact.id, state, startedAt: performance.now(), callTime: callClock(),
     turns: replies.map((line) => ({ who: 'agent', line, at: 0 })), summary: null, callIndex: null,
-    date: app.today, auto: Boolean(auto), autoReason: auto?.reason ?? null,
+    date: app.today, auto: Boolean(auto), autoReason: auto?.reason ?? null, ownerNote,
   };
   drafts = { ...drafts, buyer: '' }; // a new call starts with an empty reply box
   clearTimeout(waNoticeTimer);
@@ -387,7 +417,7 @@ function moveCursor(form) {
   document.querySelector(`form[data-form="${form}"] input`)?.focus();
 }
 
-async function buyerSays(raw, source, audioUrl = null) {
+async function buyerSays(raw, source, audioUrl = null, score = null) {
   const { call } = app;
   if (!call || call.state.ended || app.busy) return;
   const at = elapsed(call);
@@ -397,7 +427,7 @@ async function buyerSays(raw, source, audioUrl = null) {
     return;
   }
   const asked = [...call.turns].reverse().find((turn) => turn.who === 'agent')?.line.gloss ?? '';
-  update({ call: { ...call, turns: [...call.turns, { who: 'buyer', text, at, audioUrl, source }] }, busy: true });
+  update({ call: { ...call, turns: [...call.turns, { who: 'buyer', text, at, audioUrl, source, score }] }, busy: true });
   const run = demoRun;
   const classified = app.config.llm && call.state.phase === 'awaitDate' ? await tryPost('/api/classify', { text, asked }) : null;
   if (run !== demoRun) return; // "Reset demo" came while GPT was reading
@@ -426,6 +456,7 @@ function finishCall(call, ctx, replies) {
   const record = {
     time: call.callTime, turns: call.turns, summary,
     date: call.date, outcome: call.state.outcome ?? 'unclear', promisedDate: call.state.promisedDate ?? null, auto: call.auto,
+    ownerNote: call.ownerNote,
   };
   const bills = app.bills.map((b) => (b.id === call.billId ? applyCallOutcome(b, call.state, record) : b));
   const callIndex = bills.find((b) => b.id === call.billId).calls.length - 1;
@@ -490,11 +521,9 @@ function render() {
   const caret = caretIn(document.activeElement);
   drafts = readDrafts();
   const billsScroll = $owner.querySelector('.list')?.scrollTop ?? 0; // a button on Bills keeps the list where it was
-  $demoDate.textContent = longDate(app.today);
+  // The demo's date, on the laptop and on the phone: the day KaasuPesu works from. The AI status is on Settings.
+  document.querySelectorAll('[data-demo-date]').forEach((day) => { day.textContent = longDate(app.today); });
   $tabs.forEach((tab) => tab.setAttribute('aria-selected', String(tab.dataset.tab === app.tab)));
-  const { stt, tts, llm } = app.config;
-  const keyNote = llm ? '' : ' · OpenAI key not set'; // so a judge running without keys sees why it's the rules
-  $mode.textContent = `${stt ? 'Wispr' : 'browser'} listening · ${tts ? 'ElevenLabs' : 'browser'} voice · ${llm ? 'GPT' : 'rules'} reading${keyNote}`;
   $sound.textContent = app.sound ? 'Sound on' : 'Sound off';
   $sound.setAttribute('aria-pressed', String(app.sound));
   $ownerLabel.textContent = `Owner · ${OWNER.business}, ${OWNER.city}`;
@@ -502,7 +531,8 @@ function render() {
   document.querySelectorAll('[data-clock]').forEach((clock) => { clock.textContent = clockNow(); });
   $steps.innerHTML = renderSteps(app);
   $buyerLabel.textContent = buyerLabel(app);
-  $owner.innerHTML = app.tab === 'bills' ? renderBills(app) : renderOwner(app);
+  const views = { dashboard: renderDashboard, bills: renderBills, contacts: renderContacts, agents: renderAgents, audit: renderAudit, settings: renderSettings };
+  $owner.innerHTML = (views[app.tab] ?? renderOwner)(app);
   $buyer.innerHTML = renderBuyer(app);
   document.querySelectorAll('.chat, .call-scroll').forEach((list) => { list.scrollTop = list.scrollHeight; });
   const bills = $owner.querySelector('.list');
@@ -544,12 +574,17 @@ $stage.addEventListener('click', (event) => {
     'buyer-mic': () => (mic.target === 'buyer' ? stopListening() : startListening('buyer')),
     'call-bill': () => beginCall(bill),
     'toggle-bill': () => update({ openBill: app.openBill === bill ? null : bill }),
+    'toggle-audit': () => update({ openAudit: app.openAudit === `${bill}:${call}` ? null : `${bill}:${call}` }),
     'play-from': () => playTurns(turnsFor(scope, bill, call), Number(turn)),
     'play-moment': () => playMoment(bill, Number(call)),
     'mark-paid': () => update({ bills: app.bills.map((b) => (b.id === bill ? markPaid(b, app.today, 'owner') : b)) }),
     'pause-calls': () => update({ contacts: app.contacts.map((c) => (c.id === contact ? setPaused(c, true) : c)) }),
     'resume-calls': () => update({ contacts: app.contacts.map((c) => (c.id === contact ? setPaused(c, false) : c)) }),
     'toggle-complaint': () => update({ openComplaint: app.openComplaint === bill ? null : bill }),
+    'toggle-billpage': () => update({ openBillPage: app.openBillPage === bill ? null : bill, invoiceNote: null }),
+    'bill-filter': () => update({ billFilter: BILL_FILTERS.includes(value) ? value : 'all' }),
+    'load-sample': () => update(addSampleData(app)),
+    'toggle-contact': () => update({ openContact: app.openContact === contact ? null : contact }),
     'approve-complaint': () => update({ bills: app.bills.map((b) => (b.id === bill ? { ...b, complaint: { approvedOn: app.today } } : b)) }),
   };
   handlers[action]?.();
@@ -585,6 +620,14 @@ $stage.addEventListener('submit', (event) => {
     saveUpi(form.elements.upi.value);
     return;
   }
+  if (form.matches('[data-rate]')) {
+    saveRate(form.elements.rate.value);
+    return;
+  }
+  if (form.matches('[data-invoice]')) {
+    saveInvoice(form.dataset.bill, form.elements.invoice.value);
+    return;
+  }
   const input = form.elements.text;
   const text = input.value.trim();
   const source = dictation.form === form.dataset.form ? 'speech' : 'text';
@@ -604,6 +647,31 @@ function saveUpi(raw) {
     return;
   }
   update({ settings: { ...app.settings, upiId }, upiNote: { ok: true, text: upiId ? UPI_NOTES.saved : UPI_NOTES.removed } });
+}
+
+// The owner's own yearly borrowing rate, for the ROI meter: kept only when it reads as a rate; an empty box removes it.
+function saveRate(raw) {
+  const typed = String(raw ?? '').trim();
+  const parsed = parseRatePercent(typed);
+  if (!parsed.ok) {
+    update({ rateNote: { ok: false, text: RATE_NOTES.bad, typed } });
+    return;
+  }
+  update({ settings: { ...app.settings, borrowRatePercent: parsed.value }, rateNote: { ok: true, text: parsed.value === null ? RATE_NOTES.removed : RATE_NOTES.saved } });
+}
+
+// A bill's optional invoice number: kept only when it reads as one; an empty box removes it.
+function saveInvoice(billId, raw) {
+  const typed = String(raw ?? '').trim();
+  const parsed = parseInvoiceNo(typed);
+  if (!parsed.ok) {
+    update({ invoiceNote: { billId, ok: false, text: INVOICE_NOTES.bad, typed } });
+    return;
+  }
+  update({
+    bills: app.bills.map((b) => (b.id === billId ? setInvoiceNo(b, parsed.value) : b)),
+    invoiceNote: { billId, ok: true, text: parsed.value === null ? INVOICE_NOTES.removed : INVOICE_NOTES.saved },
+  });
 }
 
 // Hold to talk: pointer or keyboard (Space / Enter) on the owner's mic button.
@@ -653,7 +721,7 @@ function dropMic() {
   mic.recognition?.abort();
   if (mic.recorder?.state === 'recording') mic.recorder.stop();
   mic.stream?.getTracks().forEach((track) => track.stop());
-  Object.assign(mic, { target: null, stopping: false, stream: null, recorder: null, chunks: [], recognition: null, transcript: '' });
+  Object.assign(mic, { target: null, stopping: false, stream: null, recorder: null, chunks: [], recognition: null, transcript: '', score: null });
 }
 
 // Back to the start without a reload, so the voices already fetched stay in memory. The keys found at load, the
@@ -682,6 +750,8 @@ $demoReset.addEventListener('click', resetDemo);
 
 initLayout();
 initTheme();
+initNav();
+initStory();
 
 // Saved data comes back before the first render; nothing is called on load, even when a follow-up is due.
 async function init() {

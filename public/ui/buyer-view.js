@@ -80,6 +80,7 @@ function renderWhatsAppBill(app, bill, contact, state) {
     <p class="muted small">Simulated WhatsApp message to ${esc(contact.name)}. Nothing is sent.</p>
     <strong>${esc(OWNER.business)} · Bill</strong>
     <p><span class="amt">₹${rupees(bill.amount)}</span> · billed ${dayMonth(bill.billDate)} · promised ${dayMonth(state.promisedDate)}</p>
+    ${bill.invoiceNo ? `<p class="muted small">Invoice ${esc(bill.invoiceNo)}</p>` : ''}
     ${app.settings?.upiId ? renderPayLink(app.settings.upiId, bill) : '<button type="button" disabled title="Simulated in the prototype">Pay now (UPI)</button>'}
   </article>`;
 }

@@ -5,12 +5,15 @@
 import { INTENTS } from './parse.js';
 import { VOICE_TONES } from './lines.js';
 import { isUpiId } from './upi.js';
+import { isRatePercent } from './roi.js';
+import { parseInvoiceNo } from './invoice.js';
 
 export const STORE_VERSION = 1;
 export const STORE_KEY = 'kaasupesu.round3';
 
 const NAME_MAX = 80; // a name, a label or any other short text
 const LINE_MAX = 300; // a transcript line, a line KaasuPesu says, a summary sentence
+const NOTE_MAX = 1000; // one message of the owner's note, which can be a long dictated note
 const ID_MAX = 120;
 const ID_PATTERN = /^[A-Za-z0-9_-]+$/; // safe in an HTML attribute; ids are made by code, never typed
 const ISO_DAY_PATTERN = /^(\d{4})-(\d{2})-(\d{2})$/;
@@ -61,6 +64,11 @@ const BOOL = leaf((value) => typeof value === 'boolean', 'not true or false');
 const AMOUNT = leaf((value) => typeof value === 'number' && Number.isFinite(value) && value > 0, 'not a positive number');
 const SECONDS = leaf((value) => typeof value === 'number' && Number.isFinite(value) && value >= 0, 'not a time in seconds');
 const UPI_ID_OR_EMPTY = leaf((value) => value === '' || isUpiId(value), 'not a UPI ID');
+const RATE_PERCENT = leaf(isRatePercent, 'not a rate above 0 and up to 100');
+// The speech recognizer's score for a message (src/audit.js speechScore), for the Audit tab.
+const SCORE = leaf((value) => typeof value === 'number' && Number.isFinite(value) && value >= 0 && value <= 1, 'not a speech score from 0 to 1');
+// Stored in the form parseInvoiceNo gives: trimmed, one space at most between words, and never empty.
+const INVOICE_NO = leaf((value) => { const parsed = parseInvoiceNo(value); return parsed.ok && parsed.value === value; }, 'not an invoice number');
 
 const nullable = (type) => ({
   read: (value, path) => (value === null ? null : type.read(value, path)),
@@ -108,6 +116,7 @@ const TURN_KINDS = {
   buyer: object({
     who: oneOf(['buyer']), text: text(LINE_MAX), at: SECONDS,
     source: optional(nullable(oneOf(SPEECH_SOURCES)), null), silent: optional(BOOL, false),
+    score: optional(nullable(SCORE), null),
   }),
 };
 const kindOf = (value) => (isObject(value) && Object.hasOwn(TURN_KINDS, value.who) ? TURN_KINDS[value.who] : null);
@@ -115,6 +124,11 @@ const TURN = {
   read: (value, path) => (kindOf(value) ?? fail(path, 'not an agent or buyer turn')).read(value, path),
   pick: (value) => kindOf(value)?.pick(value) ?? null,
 };
+
+// One message of the owner's note that started a call: what the owner said, typed or spoken, and its speech score.
+const OWNER_MESSAGE = object({
+  text: text(NOTE_MAX), source: optional(nullable(oneOf(SPEECH_SOURCES)), null), score: optional(nullable(SCORE), null),
+});
 
 const SUMMARY = object({
   intent: oneOf(INTENTS),
@@ -133,6 +147,7 @@ const CALL_RECORD = object({
   outcome: optional(nullable(oneOf(INTENTS)), null),
   promisedDate: optional(nullable(ISO_DAY), null),
   auto: optional(BOOL, false),
+  ownerNote: optional(list(OWNER_MESSAGE), EMPTY_LIST), // empty for an automatic follow-up
 });
 
 const BILL = object({
@@ -149,6 +164,7 @@ const BILL = object({
   paidSource: optional(nullable(oneOf(PAID_SOURCES)), null),
   promises: optional(list(object({ date: ISO_DAY, madeOn: optional(nullable(ISO_DAY), null) })), EMPTY_LIST),
   complaint: optional(nullable(object({ approvedOn: ISO_DAY })), null),
+  invoiceNo: optional(nullable(INVOICE_NO), null),
 });
 
 const CONTACT = object({
@@ -170,7 +186,10 @@ const DATA = object({
   today: ISO_DAY,
   bills: list(BILL),
   contacts: list(CONTACT),
-  settings: optional(object({ upiId: optional(UPI_ID_OR_EMPTY, '') }), EMPTY_OBJECT),
+  settings: optional(object({
+    upiId: optional(UPI_ID_OR_EMPTY, ''),
+    borrowRatePercent: optional(nullable(RATE_PERCENT), null), // the owner's own yearly rate, for the ROI meter
+  }), EMPTY_OBJECT),
 });
 
 // --- Saving and loading ----------------------------------------------------------------------------------

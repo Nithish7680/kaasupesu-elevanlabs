@@ -59,6 +59,16 @@ test('an ElevenLabs key alone turns on only the voice, and the address rule with
   assert.equal(odd.status, 400); // a tone the lines never use is refused before ElevenLabs is asked
 });
 
+test('with the OpenAI and ElevenLabs keys, ElevenLabs listens, and /api/stt checks the audio before ElevenLabs is asked', async (t) => {
+  const child = await start(8796, { OPENAI_API_KEY: 'test-placeholder', ELEVENLABS_API_KEY: 'test-placeholder' });
+  t.after(() => child.kill());
+  assert.deepEqual(await configFor(8796), { stt: 'elevenlabs', tts: true, llm: true });
+  const notWav = await fetch('http://127.0.0.1:8796/api/stt?lang=owner', { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: 'hello' });
+  assert.equal(notWav.status, 415);
+  const badLang = await fetch('http://127.0.0.1:8796/api/stt?lang=fr', { method: 'POST', headers: { 'Content-Type': 'audio/wav' }, body: 'RIFF' });
+  assert.equal(badLang.status, 400);
+});
+
 // Every `import ... from '...'` and bare `import '...'` in a module, as URL paths resolved against the module's own.
 const IMPORT = /(?:^|[\s;])(?:import|export)\s(?:[^'"]*?\sfrom\s*)?['"]([^'"]+)['"]/g;
 const importsOf = (source, from) => [...source.matchAll(IMPORT)].map((m) => new URL(m[1], `http://page${from}`).pathname);

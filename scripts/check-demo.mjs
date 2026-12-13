@@ -10,7 +10,7 @@ import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { OWNER_SCRIPT } from '../src/lines.js';
 import {
-  STEP_MS, waitText, textOf, focusedForm, typeInto, typeAndSend, expectEqual, expectIncludes, billStatusOf,
+  STEP_MS, waitText, textOf, focusedForm, typeInto, typeAndSend, expectEqual, expectIncludes, billStatusOf, openTab,
 } from './check-page.mjs';
 import { round3Steps } from './check-round3.mjs';
 
@@ -132,7 +132,9 @@ function watchErrors(page) {
 async function opens(page) {
   await waitText(page, SEL.bot, 'Vanakkam');
   expectEqual(await page.locator(`${SEL.chat} > *`).count(), 1, 'items in Owner chat');
-  expectIncludes(await textOf(page, '#mode'), 'OpenAI key not set', 'the mode line');
+  await openTab(page, 'settings'); // the status line is on Settings
+  expectIncludes(await textOf(page, '#mode'), 'OpenAI key not set', 'the status line');
+  await openTab(page, 'owner');
   expectEqual(await textOf(page, '#demo-date'), DATES.start, 'the demo date');
   return `greeting only, ${DATES.start}`;
 }
@@ -179,8 +181,8 @@ async function dateHeldDuringCall(page) {
 
 async function buyerDraftKept(page) {
   await typeInto(page, SEL.buyerBox, HALF_REPLY);
-  await page.locator('[data-tab="bills"]').click(); // each tab press renders both phones again
-  await page.locator('[data-tab="owner"]').click();
+  await openTab(page, 'bills'); // each tab press renders both phones again
+  await openTab(page, 'owner');
   expectEqual(await page.locator(SEL.buyerBox).inputValue(), HALF_REPLY, 'the buyer\'s box after two renders');
   await page.locator(SEL.buyerBox).fill('');
   return `"${HALF_REPLY}" kept`;
@@ -214,7 +216,7 @@ async function summary(page) {
 
 async function billsPromised(page) {
   expectEqual(await billStatusOf(page, 'Ramesh'), 'Promised', 'Ramesh\'s bill');
-  await page.locator('[data-tab="owner"]').click();
+  await openTab(page, 'owner');
   return '';
 }
 
@@ -260,7 +262,7 @@ async function nextDays(page) {
 }
 
 async function draftAfterMoves(page) {
-  await page.locator('[data-tab="owner"]').click();
+  await openTab(page, 'owner');
   expectEqual(await page.locator(SEL.ownerBox).inputValue(), HALF_NOTE, 'the owner\'s box');
   return '';
 }
@@ -272,7 +274,7 @@ async function weekLater(page) {
 }
 
 async function resetBack(page) {
-  await page.locator('[data-tab="bills"]').click(); // reset from Bills, to see it come back to Owner chat
+  await openTab(page, 'bills'); // reset from Bills, to see it come back to Owner chat
   await page.locator('#demo-reset').click();
   expectEqual(await textOf(page, '#demo-date'), DATES.start, 'the demo date');
   expectEqual(await page.locator('[data-tab="owner"]').getAttribute('aria-selected'), 'true', 'the Owner chat tab');
@@ -283,12 +285,12 @@ async function resetBack(page) {
   expectIncludes(await textOf(page, `${SEL.buyer} .lock-date`), '20 November', 'the lock screen');
   expectEqual(await textOf(page, SEL.stepNow), 'The owner speaks a note', 'the story step');
   expectEqual(await page.locator('#wa-notice.show').count(), 0, 'WhatsApp notifications shown');
-  await page.locator('[data-tab="bills"]').click();
+  await openTab(page, 'bills');
   const names = await page.locator('#owner-screen article.bill header strong').allTextContents();
   expectEqual(names.join(', '), 'Priya, John', 'the bills');
   expectEqual(await billStatusOf(page, 'Priya'), 'Missed', 'Priya\'s bill');
   expectEqual(await billStatusOf(page, 'John'), 'Past 45 days', 'John\'s bill');
-  await page.locator('[data-tab="owner"]').click();
+  await openTab(page, 'owner');
   return '';
 }
 
@@ -317,7 +319,7 @@ function dateSteps(page) {
 
 function demoSteps(page, view) {
   return [
-    ['the page opens with the greeting, and the mode line ends "OpenAI key not set"', () => opens(page)],
+    ['the page opens with the greeting, and the status on Settings ends "OpenAI key not set"', () => opens(page)],
     [view.note === 'dictated' ? 'a note put in the box in one go is heard and gets the amount choice' : 'a typed note goes straight to the read-back', () => sendNote(page, view.note)],
     ['the read-back names Sharma Garments, ₹40,000, October 12 and a Hindi call to Ramesh', () => readBack(page)],
     ['"Aamaa" opens the Hindi call to Ramesh, with the cursor in the buyer\'s box', () => confirmCall(page)],

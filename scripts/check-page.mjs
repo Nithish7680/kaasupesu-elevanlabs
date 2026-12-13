@@ -21,7 +21,14 @@ export const fail = (message) => { throw new Error(message); };
 export const expectEqual = (actual, expected, what) => actual === expected || fail(`${what}: expected "${expected}", found "${actual}"`);
 export const expectIncludes = (actual, part, what) => String(actual).includes(part) || fail(`${what}: "${part}" not in "${actual}"`);
 
+// The owner's screens sit in the menu at the top left: open it when the screen's button is hidden, then pick the screen.
+export async function openTab(page, name) {
+  const tab = page.locator(`[data-tab="${name}"]`);
+  if (!(await tab.isVisible())) await page.locator('#nav-toggle').click({ timeout: STEP_MS });
+  await tab.click({ timeout: STEP_MS });
+}
+
 export async function billStatusOf(page, name) {
-  await page.locator('[data-tab="bills"]').click();
+  await openTab(page, 'bills');
   return textOf(page, `#owner-screen article.bill:has(header strong:text-is("${name}")) .status`);
 }

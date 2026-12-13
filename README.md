@@ -56,11 +56,36 @@ These parts follow the Round 1 idea after the first call. They work with no keys
 9. **Interest and the complaint.** A bill past 45 days shows an interest estimate under the MSME law. The
    interest is compound, with monthly rests, at three times the RBI Bank Rate. When the calls fail, "Complaint draft" opens a
    draft for the MSME ODR portal. The owner can approve the draft. Nothing is filed.
-10. **UPI.** On Bills, type the supplier's UPI ID. The "Pay now" button in the WhatsApp bill then becomes a
+10. **UPI.** On the Settings tab, type the supplier's UPI ID. The "Pay now" button in the WhatsApp bill then becomes a
     `upi://pay` link for the bill's amount.
 11. **Numbers.** The top of Bills shows the unpaid amount, the average days to payment and the promises kept.
+12. **The ROI meter.** Mark a bill paid on Bills. Type your own yearly borrowing rate on the Settings tab. The
+    meter shows the rupees recovered, the days against the 73-day national average, and the interest saved. It shows
+    no interest figure until you type a rate. The figure is an estimate.
+13. **The invoice number.** Press "Bill page" on a bill. Type an invoice number. The number shows on the bill, in the
+    WhatsApp bill and in the complaint draft. The number is optional.
+14. **The Agents tab.** Press "Agents" on the owner's phone. Five agents show what each one collected for the chase:
+    the Listener, the Reader, the Caller, the Scribe and the Chaser. Each card shows what the agent runs on, and its
+    fallback when a voice or AI service fails.
+15. **The Audit tab.** Press "Audit" on the owner's phone. Each call has one row with a level: High, Medium or Low.
+    Rules set the level, and the row lists the reasons. Press "Transcript and data" to see the owner's note, the
+    whole transcript and each saved field by its name. A spoken message shows the score of the browser's speech
+    recognition, if the browser gives one.
+16. **Groups on Bills.** Each bill is in one group: Active calls (a promise that is not past), Unpaid, Call back (the
+    buyer asked to be called later), Paused and Paid. A row of buttons above the bills shows one group, or all.
+17. **The Contacts tab.** Each buyer has one row: the amount due, the number of bills, and whether KaasuPesu can call
+    the buyer. Tap a row to open the buyer's sheet: their totals and one card for each bill, with its last call.
+    Close shuts the sheet.
+18. **The Settings tab.** It shows which AI parts are on, and it holds the borrowing rate and the UPI ID. "Load sample
+    bills" adds 12 sample buyers, with bills in every group. "Reset demo" removes them.
+19. **The Dashboard tab.** It shows the owner's numbers in one place. The top card has the amount outstanding, the
+    amount past 45 days and the amount recovered. It also has the average days to pay, the promises kept and the
+    follow-ups due. Two bar charts show the bills by group and the unpaid bills by age. Two lists show the promises
+    due and the largest dues.
 
-The browser keeps the bills, the date and the UPI ID after a reload. Press "Reset demo" before you show the demo.
+The date of the demo shows beside the clock, on the laptop and on the phone. KaasuPesu works from that date.
+
+The browser keeps the bills, the date, the UPI ID, the borrowing rate and the invoice numbers after a reload. Press "Reset demo" before you show the demo.
 
 ## Where the AI is
 
@@ -98,7 +123,7 @@ in Tamil or a buyer who isn't the right person.
 |---|---|---|
 | Hearing speech | Wispr Flow (the app) types into the box; or the mic button, with Chrome's speech recognition (en-IN) | The same; with `WISPR_API_KEY` too, the mic button records for the Wispr Flow API, told which languages to expect and the names to listen for |
 | Reading the note and the replies | Built-in rules (`src/parse.js`) | OpenAI `gpt-6-luna` with strict JSON output, re-checked by the same rules |
-| KaasuPesu's voice | The browser's voices | ElevenLabs Eleven v4 (`eleven_v4`), a voice made for calls in each language (Tarini for Hindi, Yazhini for Tamil, Harini for English), and a tone on each line: warm, gentle about a missed promise, calm for the MSME law, cheerful when the buyer commits |
+| KaasuPesu's voice | The browser's voices | ElevenLabs Eleven v4 (`eleven_v4`), a voice for each language (Vidya for Hindi and Nila for Tamil, two library voices made for calls, and the owner's own cloned voice for English), and a tone on each line: warm, gentle about a missed promise, calm for the MSME law, cheerful when the buyer commits |
 
 To turn on the keyed path, copy `.env.example` to `.env` and add `OPENAI_API_KEY` and `ELEVENLABS_API_KEY` (and
 `WISPR_API_KEY`, once Wispr has approved your access), then run `npm start`, and `npm run smoke` to check the keys. `docker compose up` never
@@ -117,7 +142,7 @@ All of them are optional: the app starts and works with none, and `docker compos
 | Variable | What it does | Default |
 |---|---|---|
 | `OPENAI_API_KEY` | Turns on GPT reading | Empty: the built-in rules |
-| `ELEVENLABS_API_KEY` | Turns on the ElevenLabs voice | Empty: the browser's voices |
+| `ELEVENLABS_API_KEY` | Turns on the ElevenLabs voice. With `OPENAI_API_KEY` too, and no `WISPR_API_KEY`, ElevenLabs Scribe also listens. The key needs the Speech to Text permission | Empty: the browser's voices and Chrome's speech recognition |
 | `WISPR_API_KEY` | Turns on Wispr Flow listening, only together with `OPENAI_API_KEY` | Empty: Chrome's speech recognition |
 | `HOST` | The address the server listens on | `127.0.0.1` with `npm start`; `0.0.0.0` in the Docker image |
 | `PORT` | The port the server listens on | `8787` |

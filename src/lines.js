@@ -37,11 +37,13 @@ export const BILLS = Object.freeze([
     id: 'b-priya', contactId: 'priya', amount: 25000, billDate: '2026-10-20', promisedDate: '2026-11-15',
     paid: false, disputed: false, language: null, calls: [],
     paidDate: null, paidSource: null, promises: Object.freeze([Object.freeze({ date: '2026-11-15', madeOn: null })]), complaint: null,
+    invoiceNo: 'LF-2026/118', // demo data, like the amount
   }),
   Object.freeze({
     id: 'b-john', contactId: 'john', amount: 18000, billDate: '2026-09-15', promisedDate: null,
     paid: false, disputed: false, language: null, calls: [],
     paidDate: null, paidSource: null, promises: Object.freeze([]), complaint: null,
+    invoiceNo: 'LF-2026/094', // demo data, like the amount
   }),
 ]);
 

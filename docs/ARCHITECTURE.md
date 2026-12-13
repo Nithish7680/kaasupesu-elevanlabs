@@ -45,6 +45,13 @@ flowchart LR
 | `src/audio.js` | Encodes 16 kHz mono PCM16 WAV for Wispr | `test/audio.test.js` |
 | `src/followups.js` | Which bills KaasuPesu calls again by itself, and `mayCall`, the one guard before every call | `test/followups.test.js` |
 | `src/stats.js` | The numbers on Bills: the unpaid amount, average days to pay, promises kept | `test/stats.test.js` |
+| `src/roi.js` | The ROI meter: rupees recovered, days against the national average, interest saved at the owner's own rate | `test/roi.test.js` |
+| `src/invoice.js` | The optional invoice number and the bill page | `test/invoice.test.js` |
+| `src/agents.js` | The Agents tab: five agents, what each collected, what it runs on and its fallback, read from the screen's state | `test/agents.test.js` |
+| `src/audit.js` | The Audit tab: one row per call, with a level that rules set, the transcript, the owner's note, the speech scores and each saved field | `test/audit.test.js` |
+| `src/groups.js` | The groups on Bills (Active calls, Unpaid, Call back, Paused, Paid), and the rows and the sheet on Contacts | `test/groups.test.js` |
+| `src/sample.js` | The 12 sample buyers that "Load sample bills" adds. The sample calls replay through the call engine | `test/sample.test.js` |
+| `src/dashboard.js` | The Dashboard tab: the owner's KPIs, the bills by group and by age, the promises due and the top dues | `test/dashboard.test.js` |
 | `src/interest.js` | The MSME interest estimate and the RBI Bank Rate history | `test/interest.test.js` |
 | `src/complaint.js` | When a complaint is ready, and the draft for the MSME ODR portal | `test/complaint.test.js` |
 | `src/upi.js` | Checks a UPI ID and builds the `upi://pay` link | `test/upi.test.js` |

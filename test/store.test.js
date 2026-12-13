@@ -19,7 +19,7 @@ const callRecord = (overrides = {}) => ({
   time: '20 Nov, 3:42 pm',
   turns: [
     { who: 'agent', line: line('greeting', 'नमस्ते Ramesh ji'), at: 0 },
-    { who: 'buyer', text: '30 tareekh tak kar denge', at: 7, audioUrl: 'blob:http://localhost/abc', source: 'speech' },
+    { who: 'buyer', text: '30 tareekh tak kar denge', at: 7, audioUrl: 'blob:http://localhost/abc', source: 'speech', score: 0.84 },
     { who: 'buyer', text: '(no answer)', at: 15, silent: true },
     { who: 'agent', line: line('confirmPromise', 'तो, 30 नवंबर।'), at: 16 },
   ],
@@ -28,6 +28,7 @@ const callRecord = (overrides = {}) => ({
     keyMoment: { label: 'Promise', at: 7 }, voiceNote,
   },
   date: '2026-11-20', outcome: 'promised', promisedDate: '2026-11-30', auto: false,
+  ownerNote: [{ text: 'Delhi-la Sharma Garments kitta 40,000 baakki', source: 'speech', score: 0.9 }, { text: 'Aamaa', source: 'text', score: null }],
   ...overrides,
 });
 const contact = (id, name, overrides = {}) => ({
@@ -65,9 +66,10 @@ function savedWith(change) {
 // The Round 3 fields of the first contact, the first bill and its first call record, and the setting.
 const newFieldsOf = ({ contacts: [c], bills: [b], settings }) => [
   c.paused, c.doNotCall, b.paidDate, b.paidSource, b.promises, b.complaint,
-  b.calls[0].date, b.calls[0].outcome, b.calls[0].promisedDate, b.calls[0].auto, settings,
+  b.calls[0].date, b.calls[0].outcome, b.calls[0].promisedDate, b.calls[0].auto, settings, b.invoiceNo,
+  b.calls[0].ownerNote, b.calls[0].turns[1].score,
 ];
-const EMPTY_NEW_FIELDS = [false, false, null, null, [], null, null, null, null, false, { upiId: '' }];
+const EMPTY_NEW_FIELDS = [false, false, null, null, [], null, null, null, null, false, { upiId: '', borrowRatePercent: null }, null, [], null];
 
 function deepFreeze(value) {
   if (value && typeof value === 'object') {
@@ -91,7 +93,7 @@ test('toSaved gives the version, the date, the bills, the contacts and the setti
   assert.deepEqual(Object.keys(saved), ['version', 'today', 'bills', 'contacts', 'settings']);
   assert.equal(saved.version, STORE_VERSION);
   assert.equal(saved.today, '2026-11-25');
-  assert.deepEqual(saved.settings, { upiId: 'lakshmi.fabrics@okhdfcbank' });
+  assert.deepEqual(saved.settings, { upiId: 'lakshmi.fabrics@okhdfcbank', borrowRatePercent: null });
   assert.deepEqual(JSON.parse(JSON.stringify(saved)), saved);
 });
 
@@ -116,18 +118,20 @@ test('toSaved keeps only the fields in the data shapes and drops the recording U
   ]);
   assert.deepEqual(Object.keys(savedBill), [
     'id', 'contactId', 'amount', 'billDate', 'promisedDate', 'paid', 'disputed', 'language', 'calls',
-    'paidDate', 'paidSource', 'promises', 'complaint',
+    'paidDate', 'paidSource', 'promises', 'complaint', 'invoiceNo',
   ]);
-  assert.deepEqual(Object.keys(record), ['time', 'turns', 'summary', 'date', 'outcome', 'promisedDate', 'auto']);
-  assert.deepEqual(record.turns[1], { who: 'buyer', text: '30 tareekh tak kar denge', at: 7, source: 'speech', silent: false });
-  assert.deepEqual(saved.settings, { upiId: '' });
+  assert.deepEqual(Object.keys(record), ['time', 'turns', 'summary', 'date', 'outcome', 'promisedDate', 'auto', 'ownerNote']);
+  assert.deepEqual(record.turns[1], { who: 'buyer', text: '30 tareekh tak kar denge', at: 7, source: 'speech', silent: false, score: 0.84 });
+  assert.deepEqual(record.ownerNote, callRecord().ownerNote);
+  assert.deepEqual(saved.settings, { upiId: '', borrowRatePercent: null });
   assert.equal(JSON.stringify(saved).includes('blob:'), false);
 });
 
 test('toSaved gives each missing new field its empty value', () => {
   // Arrange: the shapes as they were before Round 3
   const { paused, doNotCall, ...oldContact } = contact('ramesh', 'Ramesh');
-  const { date, outcome, promisedDate, auto, ...oldRecord } = callRecord();
+  const { date, outcome, promisedDate, auto, ownerNote, ...noAuditRecord } = callRecord();
+  const oldRecord = { ...noAuditRecord, turns: noAuditRecord.turns.map(({ score, ...turn }) => turn) };
   const oldBill = {
     id: 'b-ramesh', contactId: 'ramesh', amount: 40000, billDate: '2026-10-12', promisedDate: null,
     paid: false, disputed: false, language: null, calls: [oldRecord],
@@ -153,7 +157,7 @@ test('toSaved never throws, even on state it does not recognise', () => {
   const empty = toSaved({});
   const nothing = toSaved(undefined);
   const odd = toSaved({ today: 5, bills: 'x', contacts: [null, 7], settings: null });
-  assert.deepEqual(empty, { version: STORE_VERSION, today: null, bills: [], contacts: [], settings: { upiId: '' } });
+  assert.deepEqual(empty, { version: STORE_VERSION, today: null, bills: [], contacts: [], settings: { upiId: '', borrowRatePercent: null } });
   assert.deepEqual(nothing, empty);
   assert.equal(typeof JSON.stringify(odd), 'string');
 });
@@ -191,7 +195,10 @@ test('saved data from before the new fields loads with their empty values', () =
     for (const c of s.contacts) { delete c.paused; delete c.doNotCall; }
     for (const b of s.bills) {
       delete b.paidDate; delete b.paidSource; delete b.promises; delete b.complaint;
-      for (const r of b.calls) { delete r.date; delete r.outcome; delete r.promisedDate; delete r.auto; }
+      for (const r of b.calls) {
+        delete r.date; delete r.outcome; delete r.promisedDate; delete r.auto; delete r.ownerNote;
+        for (const t of r.turns) delete t.score;
+      }
     }
     delete s.settings;
   });
@@ -324,6 +331,12 @@ test('a wrong type anywhere gives back the seed', () => {
     'a summary is text': (s) => { call(s).summary = 'promised'; },
     'a key moment is text': (s) => { call(s).summary.keyMoment = 'Promise at 0:07'; },
     'auto is text': (s) => { call(s).auto = 'true'; },
+    'a speech score is above 1': (s) => { call(s).turns[1].score = 1.5; },
+    'a speech score is below 0': (s) => { call(s).turns[1].score = -0.1; },
+    'a speech score is text': (s) => { call(s).turns[1].score = '0.84'; },
+    'an owner note is not a list': (s) => { call(s).ownerNote = 'Delhi-la'; },
+    'an owner note line is a number': (s) => { call(s).ownerNote[0].text = 5; },
+    'an owner note score is above 1': (s) => { call(s).ownerNote[0].score = 2; },
     'settings is a list': (s) => { s.settings = []; },
     'the UPI ID is a number': (s) => { s.settings.upiId = 5; },
   };
@@ -368,6 +381,38 @@ test('an unknown outcome on a call record gives back the seed', () => {
 
 test('a UPI ID that fails the check gives back the seed', () => {
   refuses(['not an id', 'x@ybl&am=1', ' lakshmi@ybl'].map((upiId) => (s) => { s.settings.upiId = upiId; }), /UPI ID/);
+});
+
+test('the borrowing rate for the ROI meter is saved with the settings and loads back', () => {
+  const state = { ...STATE, settings: { upiId: '', borrowRatePercent: 18.5 } };
+  assert.equal(toSaved(state).settings.borrowRatePercent, 18.5);
+  const { ok, data } = fromSaved(JSON.stringify(toSaved(state)), SEED);
+  assert.equal(ok, true);
+  assert.equal(data.settings.borrowRatePercent, 18.5);
+});
+
+test('saved data from before the ROI meter loads with no rate', () => {
+  const { ok, data } = loadWith((s) => { delete s.settings.borrowRatePercent; });
+  assert.equal(ok, true);
+  assert.equal(data.settings.borrowRatePercent, null);
+});
+
+test('a borrowing rate that is not above 0 and at most 100 gives back the seed', () => {
+  refuses([0, -4, 100.1, 'eighteen'].map((rate) => (s) => { s.settings.borrowRatePercent = rate; }), /rate/);
+});
+
+test('an invoice number is saved on the bill and loads back; an older bill loads with none', () => {
+  const state = { ...STATE, bills: [{ ...STATE.bills[0], invoiceNo: 'LF-2026/118' }, STATE.bills[1]] };
+  const { ok, data } = fromSaved(JSON.stringify(toSaved(state)), SEED);
+  assert.equal(ok, true);
+  assert.deepEqual(data.bills.map((b) => b.invoiceNo), ['LF-2026/118', null]);
+  const old = loadWith((s) => { for (const b of s.bills) delete b.invoiceNo; });
+  assert.equal(old.ok, true);
+  assert.deepEqual(old.data.bills.map((b) => b.invoiceNo), [null, null]);
+});
+
+test('an invoice number that fails the check gives back the seed', () => {
+  refuses(['<b>1</b>', '-12', 'a'.repeat(25), 'INV#1', 12].map((no) => (s) => { s.bills[0].invoiceNo = no; }), /invoiceNo/);
 });
 
 test('an id that is not plain letters, digits and hyphens, or that repeats, gives back the seed', () => {

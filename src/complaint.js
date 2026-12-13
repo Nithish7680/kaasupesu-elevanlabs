@@ -39,7 +39,7 @@ const STILL_NEEDED = Object.freeze([
 const TEXT = Object.freeze({
   title: 'Draft complaint for the MSME ODR portal',
   notice: "This is a draft prepared for the owner's approval. Nothing has been filed.",
-  supplier: 'Supplier', buyer: 'Buyer', bill: 'Bill', amount: 'Amount', billDate: 'Bill date',
+  supplier: 'Supplier', buyer: 'Buyer', bill: 'Bill', invoiceNumber: 'Invoice number', amount: 'Amount', billDate: 'Bill date',
   dueBy: 'Payment due by (45 days from the bill date)', daysOld: 'Days since the bill',
   interestHeading: 'Interest under section 16 of the MSMED Act, 2006 (an estimate)',
   interestFrom: 'Interest from', interestDays: 'Days of interest',
@@ -110,6 +110,7 @@ export function buildComplaint({ bill, contact, owner, today } = {}) {
     bill: {
       amount: bill.amount, billDate: bill.billDate,
       daysOld: daysBetween(bill.billDate, today), dueBy: addDays(bill.billDate, LEGAL_DAYS),
+      ...(bill.invoiceNo ? { invoiceNo: bill.invoiceNo } : {}), // only when the owner gave one
     },
     interest,
     calls: (bill.calls ?? []).map(callEntry), // kept in the order they were made: oldest first
@@ -151,6 +152,7 @@ export function complaintText(complaint) {
     `${TEXT.supplier}: ${supplier.business}, ${supplier.city}${who ? ` (${who})` : ''}`,
     `${TEXT.buyer}: ${buyer.name}, ${buyer.business}, ${buyer.city}`, '',
     TEXT.bill,
+    ...(bill.invoiceNo ? [`${TEXT.invoiceNumber}: ${bill.invoiceNo}`] : []),
     `${TEXT.amount}: ${money(bill.amount)}`,
     `${TEXT.billDate}: ${fullDate(bill.billDate)}`,
     `${TEXT.dueBy}: ${fullDate(bill.dueBy)}`,
