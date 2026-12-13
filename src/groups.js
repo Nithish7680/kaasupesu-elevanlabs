@@ -1,7 +1,8 @@
 // How Bills sorts the bills into groups, and the row for each buyer on Contacts. Pure: 'today' is an argument,
 // because the demo's date moves, and nothing here changes its arguments.
 
-import { billStatus } from './flows.js';
+import { billStatus, LEGAL_DAYS } from './flows.js';
+import { periodOf } from './audit-filters.js';
 import { daysBetween } from './parse.js';
 
 // The groups in the order Bills shows them. A bill is in exactly one group.
@@ -41,31 +42,61 @@ export function groupCounts(bills, contacts, today) {
   return Object.fromEntries(BILL_FILTERS.map((id) => [id, id === 'all' ? groups.length : groups.filter((group) => group === id).length]));
 }
 
-function callState(contact) {
-  if (contact.doNotCall) return 'Asked not to call';
-  return contact.paused ? 'Paused' : 'Calls on';
+// The Contacts filters, in the order the buttons show them.
+export const CONTACT_LANGUAGES = Object.freeze([
+  Object.freeze({ id: 'all', label: 'All' }), Object.freeze({ id: 'hi', label: 'Hindi' }),
+  Object.freeze({ id: 'ta', label: 'Tamil' }), Object.freeze({ id: 'en', label: 'English' }),
+]);
+export const CONTACT_STATES = Object.freeze([
+  Object.freeze({ id: 'all', label: 'All' }), Object.freeze({ id: 'on', label: 'Calls on' }),
+  Object.freeze({ id: 'paused', label: 'Paused' }), Object.freeze({ id: 'stop', label: 'Asked not to call' }),
+]);
+const STATE_LABELS = Object.freeze(Object.fromEntries(CONTACT_STATES.map((state) => [state.id, state.label])));
+
+function stateIdOf(contact) {
+  if (contact.doNotCall) return 'stop';
+  return contact.paused ? 'paused' : 'on';
+}
+
+const callsOf = (bill) => (Array.isArray(bill.calls) ? bill.calls : []);
+
+// The latest day with something on a buyer's bills: a bill, a call or a payment. Null for a buyer with no bill.
+function lastActivityOf(own) {
+  const days = own.flatMap((bill) => [bill.billDate, bill.paidDate, ...callsOf(bill).map((call) => call.date)]).filter(Boolean);
+  return days.length ? days.reduce((latest, day) => (day > latest ? day : latest)) : null;
 }
 
 /**
- * One row for each contact, sorted by name: the bill count, the unpaid total, and whether KaasuPesu may call them.
- * @returns {{ id: string, name: string, business: string, city: string, language: string, bills: number, due: number, state: string, mayCall: boolean }[]}
+ * One row for each contact, sorted by name: the bill count, the unpaid total, the call state and the last activity.
+ * With a day, two flags for the owner too: a bill past 45 days, and an open promise.
  */
-export function contactRows(contacts, bills) {
+export function contactRows(contacts, bills, today = null) {
   return contacts
     .map((contact) => {
       const own = bills.filter((bill) => bill.contactId === contact.id);
+      const unpaid = own.filter((bill) => !bill.paid);
+      const stateId = stateIdOf(contact);
       return {
         id: contact.id, name: contact.name, business: contact.business, city: contact.city, language: contact.language,
         bills: own.length,
-        due: own.filter((bill) => !bill.paid).reduce((sum, bill) => sum + bill.amount, 0),
-        state: callState(contact),
-        mayCall: !contact.paused && !contact.doNotCall,
+        due: unpaid.reduce((sum, bill) => sum + bill.amount, 0),
+        state: STATE_LABELS[stateId],
+        stateId,
+        mayCall: stateId === 'on',
+        lastActivity: lastActivityOf(own),
+        pastLimit: today !== null && unpaid.some((bill) => daysBetween(bill.billDate, today) > LEGAL_DAYS),
+        openPromise: today !== null && unpaid.some((bill) => !bill.disputed && Boolean(bill.promisedDate) && bill.promisedDate >= today),
       };
     })
     .sort((a, b) => a.name.localeCompare(b.name));
 }
 
-const callsOf = (bill) => (Array.isArray(bill.calls) ? bill.calls : []);
+/** The buyers that pass the language, call-state and month filters. 'all' lets every buyer through. */
+export function filterContacts(rows, { language = 'all', state = 'all', period = 'all' }, today) {
+  return rows.filter((row) => (language === 'all' || row.language === language)
+    && (state === 'all' || row.stateId === state)
+    && (period === 'all' || periodOf(row.lastActivity, today) === period));
+}
 
 /**
  * One buyer for the sheet on Contacts: the row's totals, the amount paid, the number of calls, and one item for each
@@ -76,7 +107,7 @@ export function contactDetail(contactId, contacts, bills, today) {
   if (!contact) return null;
   const own = bills.filter((bill) => bill.contactId === contactId);
   return {
-    ...contactRows([contact], own)[0],
+    ...contactRows([contact], own, today)[0],
     paused: Boolean(contact.paused),
     doNotCall: Boolean(contact.doNotCall),
     paidTotal: own.filter((bill) => bill.paid).reduce((sum, bill) => sum + bill.amount, 0),

@@ -2,7 +2,9 @@
 // shows one row for each buyer with the unpaid total.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { BILL_GROUPS, BILL_FILTERS, billGroup, groupCounts, contactRows, contactDetail } from '../src/groups.js';
+import {
+  BILL_GROUPS, BILL_FILTERS, billGroup, groupCounts, contactRows, contactDetail, filterContacts, CONTACT_LANGUAGES, CONTACT_STATES,
+} from '../src/groups.js';
 
 const TODAY = '2026-11-20';
 const bill = (fields = {}) => ({
@@ -92,6 +94,34 @@ test('contactDetail gives one buyer\'s totals and one item for each bill, with i
     ['b-1', 'Promised', 31, 'LF-1', { date: '2026-11-18', outcome: 'promised' }],
     ['b-2', 'Paid', 31, null, null],
   ]);
+});
+
+test('contactRows with a day adds the last activity, a bill past 45 days, an open promise and the call state id', () => {
+  const bills = [
+    bill({ id: 'b-1', billDate: '2026-09-01', promisedDate: '2026-11-25', calls: [{ date: '2026-11-02', outcome: 'promised' }] }),
+    bill({ id: 'b-2', contactId: 'c-2', billDate: '2026-10-10', paid: true, paidDate: '2026-11-12' }),
+  ];
+  const contacts = [contact(), contact({ id: 'c-2', name: 'Bala', paused: true }), contact({ id: 'c-3', name: 'Chitra', doNotCall: true })];
+  assert.deepEqual(contactRows(contacts, bills, TODAY).map((r) => [r.name, r.lastActivity, r.pastLimit, r.openPromise, r.stateId]), [
+    ['Asha', '2026-11-02', true, true, 'on'], ['Bala', '2026-11-12', false, false, 'paused'], ['Chitra', null, false, false, 'stop'],
+  ]);
+});
+
+test('filterContacts keeps the buyers that pass the language, call-state and month filters', () => {
+  const rows = [
+    { language: 'ta', stateId: 'on', lastActivity: '2026-11-18' }, { language: 'hi', stateId: 'paused', lastActivity: '2026-10-30' },
+    { language: 'en', stateId: 'stop', lastActivity: null }, { language: 'ta', stateId: 'on', lastActivity: '2026-10-02' },
+  ];
+  assert.equal(filterContacts(rows, {}, TODAY).length, 4);
+  assert.equal(filterContacts(rows, { language: 'ta' }, TODAY).length, 2);
+  assert.equal(filterContacts(rows, { state: 'paused' }, TODAY).length, 1);
+  assert.equal(filterContacts(rows, { period: 'last' }, TODAY).length, 2);
+  assert.equal(filterContacts(rows, { language: 'ta', period: 'this' }, TODAY).length, 1);
+});
+
+test('the contact filters list the languages and the call states', () => {
+  assert.deepEqual(CONTACT_LANGUAGES.map((o) => [o.id, o.label]), [['all', 'All'], ['hi', 'Hindi'], ['ta', 'Tamil'], ['en', 'English']]);
+  assert.deepEqual(CONTACT_STATES.map((o) => [o.id, o.label]), [['all', 'All'], ['on', 'Calls on'], ['paused', 'Paused'], ['stop', 'Asked not to call']]);
 });
 
 test('contactDetail is null for a contact that does not exist', () => {

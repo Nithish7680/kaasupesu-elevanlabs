@@ -12,6 +12,12 @@ export const chip = (action, value, label) => `<button type="button" class="chip
 export const clockNow = () => new Date().toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit', hour12: true }).replace(/\s?[ap]m$/i, '');
 export const initials = (name) => name.split(/\s+/).map((word) => word[0]).join('').slice(0, 2).toUpperCase();
 
+// A CRM filter pill: the buyer whose bills or calls are on show after a jump from Contacts. × shows every buyer again.
+export function renderFocus(app) {
+  const contact = app.focusContact ? contactOf(app, app.focusContact) : null;
+  return contact ? `<div class="focus-pill" role="status">Showing ${esc(contact.name)}<button type="button" data-action="clear-focus" aria-label="Show every buyer">×</button></div>` : '';
+}
+
 export function renderSummary(app, bill, record, index) {
   const s = record.summary;
   const contact = contactOf(app, bill.contactId);

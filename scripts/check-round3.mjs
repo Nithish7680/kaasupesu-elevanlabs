@@ -343,6 +343,24 @@ async function sampleBills(page) {
   expectEqual(chips, 'All14 | Active calls2 | Unpaid6 | Call back2 | Paused1 | Paid3', 'the filter row');
   await openTab(page, 'contacts');
   expectEqual(await page.locator('#owner-screen .contact').count(), 15, 'contacts');
+  await page.locator('#owner-screen .chip[data-action="contact-language"][data-value="en"]').click();
+  expectEqual((await page.locator('#owner-screen .contact .who strong').allTextContents()).join(', '), 'David, John, Rahman', 'English buyers');
+  await page.locator('#owner-screen .chip[data-action="contact-language"][data-value="all"]').click();
+  await page.locator('#owner-screen .chip[data-action="contact-period"][data-value="last"]').click();
+  expectEqual(await page.locator('#owner-screen .contact').count(), 4, 'buyers active last month');
+  await page.locator('#owner-screen .chip[data-action="contact-period"][data-value="all"]').click();
+  await page.locator('#owner-screen button.contact', { hasText: 'Karthik' }).click();
+  await page.locator('#owner-screen .contact-sheet .jump[data-value="bills"]').click();
+  await waitText(page, '#owner-screen .focus-pill', 'Showing Karthik');
+  expectEqual(await page.locator('#owner-screen article.bill').count(), 1, 'bills shown for Karthik');
+  await page.locator('#owner-screen .focus-pill button').click();
+  expectEqual(await page.locator('#owner-screen article.bill').count(), 14, 'bills after the focus is cleared');
+  await openTab(page, 'contacts');
+  await page.locator('#owner-screen button.contact', { hasText: 'Karthik' }).click();
+  await page.locator('#owner-screen .contact-sheet .jump[data-value="audit"]').click();
+  await waitText(page, '#owner-screen .focus-pill', 'Showing Karthik');
+  expectEqual(await page.locator('#owner-screen .audit-row').count(), 1, 'calls shown for Karthik');
+  await page.locator('#owner-screen .focus-pill button').click();
   await openTab(page, 'audit');
   await page.locator('#owner-screen .chip[data-action="audit-period"][data-value="last"]').click();
   expectEqual(await page.locator('#owner-screen .audit-row').count(), 2, 'calls last month');
@@ -384,7 +402,7 @@ export function round3Steps(page) {
       ['Priya says "inime call pannaadheenga": the call ends, Bills says "Asked not to call", and Call again is refused', () => stopCalling(page)],
       ['a WhatsApp bill above ₹1,00,000 keeps its Pay now link and says the UPI limit; one of ₹40,000 does not', () => upiLimit(page)],
       ['when the browser refuses to save, the date still moves and a quiet note says so', () => saveRefused(page)],
-      ['the default demo has 14 bills and 15 contacts; on Audit, "Last month" and "Dispute" leave Abdul\'s call, and its transcript sheet opens and closes', () => sampleBills(page)],
+      ['the default demo has 14 bills and 15 contacts; the Contacts filters and jump buttons work; on Audit, "Last month" and "Dispute" leave Abdul\'s call, and its sheet opens and closes', () => sampleBills(page)],
     ],
   };
 }

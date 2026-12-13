@@ -392,6 +392,25 @@
   .audit-sheet { display: flex; flex-direction: column; gap: 8px; }
   .audit-sheet-head { display: flex; align-items: baseline; gap: 10px; padding-right: 36px; }
   .audit-sheet-head strong { font: 700 1rem var(--sans); }
+  /* CRM: tags on each buyer (a tinted background, the text in the text colour), jump buttons in the buyer's sheet,
+     and the focus pill on Bills and Audit after a jump. */
+  .tags { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 3px; }
+  .tag { font: 600 0.6rem var(--sans); padding: 2px 7px; border-radius: 999px; background: var(--soft); color: var(--ink); white-space: nowrap; }
+  .tag.lang-hi { background: color-mix(in srgb, #ea580c 18%, transparent); }
+  .tag.lang-ta { background: color-mix(in srgb, #0d9488 18%, transparent); }
+  .tag.lang-en { background: color-mix(in srgb, #4f46e5 16%, transparent); }
+  .tag.state-on { background: color-mix(in srgb, var(--ok) 16%, transparent); }
+  .tag.state-paused { background: color-mix(in srgb, #d97706 20%, transparent); }
+  .tag.state-stop, .tag.risk { background: color-mix(in srgb, var(--warn) 16%, transparent); }
+  .tag.promise { background: color-mix(in srgb, var(--accent) 22%, transparent); }
+  .contact .due .count { font: 500 0.66rem var(--sans); color: var(--muted); }
+  .jumps { display: flex; flex-wrap: wrap; gap: 8px; }
+  .jump { display: inline-flex; align-items: center; gap: 6px; border: 0.5px solid color-mix(in srgb, var(--ink) 14%, transparent); border-radius: 999px; padding: 8px 14px; background: var(--field); color: var(--ink); font: 600 0.76rem var(--sans); cursor: pointer; }
+  .jump svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  .jump.primary { background: var(--accent); color: var(--on-accent); border-color: transparent; }
+  .jump:focus-visible, .focus-pill button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .focus-pill { align-self: flex-start; display: inline-flex; align-items: center; gap: 8px; padding: 5px 6px 5px 12px; border-radius: 999px; background: var(--ink); color: var(--bg); font: 600 0.74rem var(--sans); flex: none; }
+  .focus-pill button { width: 20px; height: 20px; border: 0; border-radius: 50%; background: color-mix(in srgb, var(--bg) 24%, transparent); color: var(--bg); font: 700 0.8rem var(--sans); line-height: 1; cursor: pointer; }
   .billpage { background: var(--field); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; }
   .billpage table { border-collapse: collapse; width: 100%; font-size: 0.8rem; }
   .billpage th { text-align: left; font: 400 0.66rem var(--mono); color: var(--muted); padding: 5px 8px 5px 0; vertical-align: top; width: 42%; }

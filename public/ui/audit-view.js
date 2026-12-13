@@ -5,23 +5,24 @@
 import { auditCalls, auditTotals } from '/src/audit.js';
 import { PERIODS, outcomeOptions, filterAuditRows } from '/src/audit-filters.js';
 import { formatOffset } from '/src/flows.js';
-import { esc, glossOf } from '/ui/parts.js';
+import { esc, glossOf, renderFocus } from '/ui/parts.js';
 import { icon } from '/ui/bills-view.js';
 
 const LEVEL_LABELS = { high: 'High', medium: 'Medium', low: 'Low' };
 const keyOf = (row) => `${row.billId}:${row.callIndex}`;
 
 export function renderAudit(app) {
-  const all = auditCalls(app);
+  const bills = app.focusContact ? app.bills.filter((bill) => bill.contactId === app.focusContact) : app.bills; // after a jump from Contacts
+  const all = auditCalls({ bills, contacts: app.contacts });
   if (!all.length) {
-    return '<div class="list audit"><p class="muted small">No calls yet. Each call KaasuPesu makes is listed here, with how sure it can be of what it captured.</p></div>';
+    return `<div class="list audit">${renderFocus(app)}<p class="muted small">No calls yet. Each call KaasuPesu makes is listed here, with how sure it can be of what it captured.</p></div>`;
   }
   const filters = { outcome: app.auditOutcome ?? 'all', period: app.auditPeriod ?? 'all' };
   const rows = filterAuditRows(all, filters, app.today);
   const t = auditTotals(rows);
   const open = all.find((row) => keyOf(row) === app.openAudit);
   return `<div class="list audit">
-    ${renderFilters(all, filters, app.today)}
+    ${renderFocus(app)}${renderFilters(all, filters, app.today)}
     <p class="muted small">${t.calls} ${t.calls === 1 ? 'call' : 'calls'} · High ${t.high} · Medium ${t.medium} · Low ${t.low}.
       Rules set the level: low for no clear answer, medium when KaasuPesu asked again or a needed detail is empty.
       Fixed lines write the summary. No model writes it.</p>

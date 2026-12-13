@@ -77,7 +77,9 @@ These parts follow the Round 1 idea after the first call. They work with no keys
     buyer asked to be called later), Paused and Paid. A row of buttons above the bills shows one group, or all.
 17. **The Contacts tab.** Each buyer has one row: the amount due, the number of bills, and whether KaasuPesu can call
     the buyer. Tap a row to open the buyer's sheet: their totals and one card for each bill, with its last call.
-    Close shuts the sheet.
+    Close shuts the sheet. Three rows of buttons filter the buyers by language, by call state and by last activity:
+    This month or Last month. CRM tags show the language, the city, the call state, a bill past 45 days and an open
+    promise. In the sheet, "Bills" and "Calls" open those tabs with only that buyer, and "Call now" starts a call.
 18. **The Settings tab.** It shows which AI parts are on, and it holds the borrowing rate and the UPI ID. The demo
     starts with 12 sample buyers, with bills in every group. "Reset demo" brings them back.
 19. **The Dashboard tab.** It shows the owner's numbers in one place. The top card has the amount outstanding, the

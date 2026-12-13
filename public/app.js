@@ -25,7 +25,7 @@ import { renderAudit } from '/ui/audit-view.js';
 import { renderSettings } from '/ui/settings-view.js';
 import { renderContacts } from '/ui/contacts-view.js';
 import { renderDashboard } from '/ui/dashboard-view.js';
-import { BILL_FILTERS } from '/src/groups.js';
+import { BILL_FILTERS, CONTACT_LANGUAGES, CONTACT_STATES } from '/src/groups.js';
 import { addSampleData } from '/src/sample.js';
 import { PERIOD_IDS, OUTCOME_IDS } from '/src/audit-filters.js';
 import { speechScore, nextOwnerNote } from '/src/audit.js';
@@ -45,6 +45,7 @@ const SAVED_FIELDS = ['today', 'bills', 'contacts', 'settings'];
 // The demo starts with the 12 sample buyers. The browser checks open the page with ?sample=0, so they start from the
 // three buyers of the Activity 2 script, as the Round 2 demo did.
 const WITH_SAMPLES = new URLSearchParams(location.search).get('sample') !== '0';
+const JUMP_TABS = Object.freeze(['bills', 'audit']); // where a buyer's jump buttons on Contacts lead
 const START = WITH_SAMPLES ? addSampleData({ bills: BILLS, contacts: CONTACTS }) : { bills: BILLS, contacts: CONTACTS };
 const SEED = Object.freeze({ today: TODAY, bills: START.bills, contacts: START.contacts, settings: Object.freeze({ upiId: '', borrowRatePercent: null }) });
 // Why a call does not start, in one line (the reasons of mayCall in src/followups.js).
@@ -106,6 +107,10 @@ function startState() {
     invoiceNote: null,
     openBillPage: null,
     openContact: null,
+    focusContact: null, // the buyer that Bills and Audit show after a jump from Contacts
+    contactLanguage: 'all',
+    contactState: 'all',
+    contactPeriod: 'all',
     openComplaint: null,
     chat: [{ who: 'bot', line: ownerLines.greeting() }],
     owner: initialOwnerState(),
@@ -593,6 +598,14 @@ $stage.addEventListener('click', (event) => {
     'audit-outcome': () => update({ auditOutcome: OUTCOME_IDS.includes(value) ? value : 'all' }),
     'audit-period': () => update({ auditPeriod: PERIOD_IDS.includes(value) ? value : 'all' }),
     'toggle-contact': () => update({ openContact: app.openContact === contact ? null : contact }),
+    'jump': () => update({
+      tab: JUMP_TABS.includes(value) ? value : 'bills', focusContact: contact, openContact: null,
+      billFilter: 'all', auditOutcome: 'all', auditPeriod: 'all',
+    }),
+    'clear-focus': () => update({ focusContact: null }),
+    'contact-language': () => update({ contactLanguage: CONTACT_LANGUAGES.some((o) => o.id === value) ? value : 'all' }),
+    'contact-state': () => update({ contactState: CONTACT_STATES.some((o) => o.id === value) ? value : 'all' }),
+    'contact-period': () => update({ contactPeriod: PERIOD_IDS.includes(value) ? value : 'all' }),
     'approve-complaint': () => update({ bills: app.bills.map((b) => (b.id === bill ? { ...b, complaint: { approvedOn: app.today } } : b)) }),
   };
   handlers[action]?.();

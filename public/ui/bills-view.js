@@ -9,7 +9,7 @@ import { roiStats, NATIONAL_AVERAGE_DAYS } from '/src/roi.js';
 import { billPage } from '/src/invoice.js';
 import { BILL_GROUPS, BILL_FILTERS, billGroup, groupCounts } from '/src/groups.js';
 import { complaintReady, buildComplaint, complaintText } from '/src/complaint.js';
-import { esc, contactOf, renderSummary, renderTurn } from '/ui/parts.js';
+import { esc, contactOf, renderSummary, renderTurn, renderFocus } from '/ui/parts.js';
 
 const PAISE = { minimumFractionDigits: 2, maximumFractionDigits: 2 };
 export const longDate = (iso) => `${shortDate(iso)} ${iso.slice(0, 4)}`;
@@ -20,19 +20,20 @@ export const longDate = (iso) => `${shortDate(iso)} ${iso.slice(0, 4)}`;
 export function renderBills(app) {
   const filter = BILL_FILTERS.includes(app.billFilter) ? app.billFilter : 'all';
   const shown = BILL_GROUPS.filter((group) => filter === 'all' || group.id === filter);
+  const pool = app.focusContact ? app.bills.filter((bill) => bill.contactId === app.focusContact) : app.bills; // after a jump from Contacts
   const groups = shown.map(({ id, label }) => {
-    const bills = app.bills.filter((bill) => billGroup(bill, contactOf(app, bill.contactId), app.today) === id);
+    const bills = pool.filter((bill) => billGroup(bill, contactOf(app, bill.contactId), app.today) === id);
     if (!bills.length) return filter === 'all' ? '' : '<p class="empty">No bills here.</p>';
     return `<h3 class="group-head">${label}<span>${bills.length}</span></h3><div class="ios-card bill-group">${bills.map((bill) => renderBill(app, bill)).join('')}</div>`;
   }).join('');
-  const rows = app.bills.length ? `${renderFilters(app, filter)}${groups}` : '<p class="empty">No bills yet.</p>';
+  const rows = app.bills.length ? `${renderFocus(app)}${renderFilters(app, pool, filter)}${groups}` : '<p class="empty">No bills yet.</p>';
   const sheetBill = app.bills.find((bill) => bill.id === app.openBillPage);
   return `<div class="list">${renderNumbers(app)}${renderRoi(app)}${rows}</div>${sheetBill ? renderBillSheet(app, sheetBill) : ''}`;
 }
 
 // One row of iOS-style buttons: "All", then each group, with its count. The pressed button is the group on show.
-function renderFilters(app, filter) {
-  const counts = groupCounts(app.bills, app.contacts, app.today);
+function renderFilters(app, pool, filter) {
+  const counts = groupCounts(pool, app.contacts, app.today);
   const chip = (id, label) => `<button type="button" class="chip" data-action="bill-filter" data-value="${id}" aria-pressed="${id === filter}">${label}<span>${counts[id]}</span></button>`;
   return `<div class="filters" role="group" aria-label="Show bills">${chip('all', 'All')}${BILL_GROUPS.map(({ id, label }) => chip(id, label)).join('')}</div>`;
 }

@@ -275,6 +275,9 @@ buyer's screen on a second device, sign-in. The research for it is in `notes/rou
   change: the tests pin them, and the demo does not use them.
 - **The demo date stays 20 Nov 2026 (13 Dec).** The owner first chose to move it to 13 Dec 2026. A count found about
   450 date lines in 24 files, and the MSME interest maths was among them. Thus the owner chose to skip the move.
+- **Contacts is a small CRM (13 Dec).** The owner asked for filters, a date partition, CRM tags and jump buttons. The
+  month filter uses the buyer's last activity: the latest bill, call or payment. "Bills" and "Calls" in a buyer's
+  sheet open that tab with only that buyer, and a pill clears the focus.
 
 ## Working rules (Karpathy guidelines, applied to this folder)
 
@@ -599,7 +602,13 @@ Record what was run, when, and the result. Newest first.
   - `npm test`: 421/421. `npm run check`: 78/78.
   - A screenshot at 1328x741 was viewed.
 
-- 2026-12-13, the sample buyers by default, the Audit filters and the transcript sheet, on `round3`, not committed.
+- 2026-12-13, Contacts as a small CRM (filters, the last-activity month, tags, jump buttons), on `round3`, not
+  committed. The 3 new tests came first, and they failed: `CONTACT_LANGUAGES` did not exist.
+  - `npm test`: **438/438** pass. `npm run check`: **80/80** pass. The default-demo step also checks the English
+    filter (David, John, Rahman), "Last month" (4 buyers), and both jumps for Karthik.
+  - I viewed screenshots of Contacts and of Karthik's sheet.
+
+- 2026-12-13, the sample buyers by default, the Audit filters and the transcript sheet, on `round3`, now in `f43fc4f`.
   Before this work, commit `b46bb7e` went to `main` and to GitHub, after the owner said "push it". The filter test
   came first, and it failed: `src/audit-filters.js` did not exist.
   - `npm test`: **435/435** pass. `npm run check`: **80/80** pass, with zero console errors. The checks open the
