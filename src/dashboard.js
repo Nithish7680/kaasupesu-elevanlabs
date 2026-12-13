@@ -50,7 +50,7 @@ export function ownerDashboard({ bills, contacts, today, settings }) {
       .filter((bill) => !bill.disputed && bill.promisedDate && bill.promisedDate >= today)
       .sort((a, b) => a.promisedDate.localeCompare(b.promisedDate))
       .slice(0, LIST_MAX)
-      .map((bill) => ({ billId: bill.id, name: byId.get(bill.contactId)?.name ?? '', amount: bill.amount, date: bill.promisedDate })),
+      .map((bill) => ({ billId: bill.id, contactId: bill.contactId, name: byId.get(bill.contactId)?.name ?? '', amount: bill.amount, date: bill.promisedDate })),
     topDues: contactRows(contacts, bills).filter((row) => row.due > 0).sort((a, b) => b.due - a.due).slice(0, LIST_MAX),
   };
 }

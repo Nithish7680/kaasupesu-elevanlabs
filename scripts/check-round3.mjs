@@ -338,6 +338,10 @@ async function dashboard(page) {
 async function sampleBills(page) {
   await page.goto(page.url().replace('?sample=0', ''));
   await page.locator('#demo-reset').click();
+  await waitText(page, '#owner-screen [aria-label="Overview"]', 'Outstanding'); // the default demo opens on Dashboard
+  await page.locator('#owner-screen button.bar-row[data-value="callback"]').click();
+  expectEqual(await page.locator('#owner-screen .filters .chip[data-value="callback"]').getAttribute('aria-pressed'), 'true', 'the Call back filter after a tap on its bar');
+  await page.locator('#owner-screen .filters .chip[data-value="all"]').click();
   await openTab(page, 'bills');
   const chips = (await page.locator('#owner-screen .filters .chip').allTextContents()).join(' | ');
   expectEqual(chips, 'All14 | Active calls2 | Unpaid6 | Call back2 | Paused1 | Paid3', 'the filter row');
@@ -349,6 +353,16 @@ async function sampleBills(page) {
   await page.locator('#owner-screen .chip[data-action="contact-period"][data-value="last"]').click();
   expectEqual(await page.locator('#owner-screen .contact').count(), 4, 'buyers active last month');
   await page.locator('#owner-screen .chip[data-action="contact-period"][data-value="all"]').click();
+  await page.locator('#owner-screen .jumps button[data-action="add-contact"]').click();
+  await page.locator('#contact-say').fill('Suresh, Suresh Textiles, Tiruppur, Tamil');
+  await page.locator('#owner-screen button[data-action="contact-fill"]').click();
+  expectEqual(await page.locator('#owner-screen .add-form input[name="business"]').inputValue(), 'Suresh Textiles', 'the business from the spoken line');
+  await page.locator('#owner-screen .add-form button[type="submit"]').click();
+  await waitText(page, '#owner-screen .list', 'Suresh added.');
+  expectEqual(await page.locator('#owner-screen .contact').count(), 16, 'contacts after Add');
+  await page.locator('#owner-screen .jumps button[data-action="open-import"]').click();
+  await page.locator('#owner-screen button[data-action="import-contacts"]').click();
+  expectEqual(await page.locator('#owner-screen .contact').count(), 26, 'contacts after the import');
   await page.locator('#owner-screen button.contact', { hasText: 'Karthik' }).click();
   await page.locator('#owner-screen .contact-sheet .jump[data-value="bills"]').click();
   await waitText(page, '#owner-screen .focus-pill', 'Showing Karthik');
@@ -371,6 +385,7 @@ async function sampleBills(page) {
   await page.locator('#owner-screen .audit-sheet .sheet-close').click();
   expectEqual(await page.locator('#owner-screen .audit-sheet').count(), 0, 'open transcript sheets after Close');
   await openTab(page, 'owner');
+  await page.goto(`${page.url().split('?')[0]}?sample=0`); // back to the script mode for the last Round 2 step
   return chips;
 }
 

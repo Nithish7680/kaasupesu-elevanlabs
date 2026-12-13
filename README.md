@@ -80,12 +80,17 @@ These parts follow the Round 1 idea after the first call. They work with no keys
     Close shuts the sheet. Three rows of buttons filter the buyers by language, by call state and by last activity:
     This month or Last month. CRM tags show the language, the city, the call state, a bill past 45 days and an open
     promise. In the sheet, "Bills" and "Calls" open those tabs with only that buyer, and "Call now" starts a call.
+    "Add contact" opens a sheet. Say or type one line, such as "Suresh, Suresh Textiles, Tiruppur, Tamil", and
+    KaasuPesu fills the fields. Check them, then press Save. "Import CSV" shows a sample file of 10 buyers and adds
+    them. KaasuPesu simulates the import and reads no file.
 18. **The Settings tab.** It shows which AI parts are on, and it holds the borrowing rate and the UPI ID. The demo
     starts with 12 sample buyers, with bills in every group. "Reset demo" brings them back.
 19. **The Dashboard tab.** It shows the owner's numbers in one place. The top card has the amount outstanding, the
     amount past 45 days and the amount recovered. It also has the average days to pay, the promises kept and the
     follow-ups due. Two bar charts show the bills by group and the unpaid bills by age. Two lists show the promises
-    due and the largest dues.
+    due and the largest dues. The app opens on the Dashboard. Its buttons open Owner chat, Bills, Contacts, Add
+    contact and Audit. A tap on a group bar opens Bills with that group. A tap on a buyer opens Bills with only
+    that buyer.
 
 The date of the demo shows beside the clock, on the laptop and on the phone. KaasuPesu works from that date.
 

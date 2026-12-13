@@ -48,6 +48,11 @@ const ICONS = Object.freeze({
   calls: '<path d="M4 6h16M4 12h16M4 18h10"/>',
   complaint: '<path d="M12 3 2 20h20z"/><path d="M12 10v4M12 17h.01"/>',
   close: '<path d="M6 6l12 12M18 6 6 18"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>',
+  import: '<path d="M12 3v12M7 10l5 5 5-5M5 21h14"/>',
+  mic: '<path d="M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3"/><path d="M19 11a7 7 0 0 1-14 0M12 18v3"/>',
+  chat: '<path d="M4 5h16v11H9l-5 4z"/>',
+  users: '<path d="M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8M2 21a7 7 0 0 1 14 0M17 3a4 4 0 0 1 0 8M22 21a6 6 0 0 0-4-5.6"/>',
 });
 export const icon = (name) => `<svg viewBox="0 0 24 24" aria-hidden="true">${ICONS[name]}</svg>`;
 

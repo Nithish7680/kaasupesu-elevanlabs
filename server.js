@@ -46,6 +46,7 @@ const STATIC = new Map([
   ['/src/sample.js', ['src/sample.js', JS]],
   ['/src/dashboard.js', ['src/dashboard.js', JS]],
   ['/src/audit-filters.js', ['src/audit-filters.js', JS]],
+  ['/src/contact-entry.js', ['src/contact-entry.js', JS]],
   ['/ui/agents-view.js', ['public/ui/agents-view.js', JS]],
   ['/src/audit.js', ['src/audit.js', JS]],
   ['/ui/audit-view.js', ['public/ui/audit-view.js', JS]],

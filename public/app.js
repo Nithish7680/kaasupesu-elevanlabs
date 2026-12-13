@@ -28,6 +28,7 @@ import { renderDashboard } from '/ui/dashboard-view.js';
 import { BILL_FILTERS, CONTACT_LANGUAGES, CONTACT_STATES } from '/src/groups.js';
 import { addSampleData } from '/src/sample.js';
 import { PERIOD_IDS, OUTCOME_IDS } from '/src/audit-filters.js';
+import { parseContactLine, newContact, importContacts } from '/src/contact-entry.js';
 import { speechScore, nextOwnerNote } from '/src/audit.js';
 import { loadSaved, saveState, clearSaved } from '/ui/save.js';
 
@@ -46,6 +47,8 @@ const SAVED_FIELDS = ['today', 'bills', 'contacts', 'settings'];
 // three buyers of the Activity 2 script, as the Round 2 demo did.
 const WITH_SAMPLES = new URLSearchParams(location.search).get('sample') !== '0';
 const JUMP_TABS = Object.freeze(['bills', 'audit']); // where a buyer's jump buttons on Contacts lead
+const GO_TABS = Object.freeze(['owner', 'dashboard', 'bills', 'contacts', 'agents', 'audit', 'settings']); // the Dashboard's buttons
+const EMPTY_FORM = Object.freeze({ name: '', business: '', city: '', language: 'en', phone: '', heard: '' });
 const START = WITH_SAMPLES ? addSampleData({ bills: BILLS, contacts: CONTACTS }) : { bills: BILLS, contacts: CONTACTS };
 const SEED = Object.freeze({ today: TODAY, bills: START.bills, contacts: START.contacts, settings: Object.freeze({ upiId: '', borrowRatePercent: null }) });
 // Why a call does not start, in one line (the reasons of mayCall in src/followups.js).
@@ -92,7 +95,7 @@ const $saveNote = document.getElementById('save-note');
 // Where the demo starts, and where "Reset demo" brings it back to.
 function startState() {
   return {
-    tab: 'owner',
+    tab: WITH_SAMPLES ? 'dashboard' : 'owner', // the demo opens on Dashboard; the checks' script mode on Owner chat
     billFilter: 'all',
     config: { stt: false, tts: false, llm: false },
     sound: true,
@@ -111,6 +114,9 @@ function startState() {
     contactLanguage: 'all',
     contactState: 'all',
     contactPeriod: 'all',
+    contactForm: null, // the Add contact sheet's fields while it is open
+    importOpen: false,
+    contactNote: null,
     openComplaint: null,
     chat: [{ who: 'bot', line: ownerLines.greeting() }],
     owner: initialOwnerState(),
@@ -280,8 +286,10 @@ async function toWav(blob) {
 
 // Wispr is told which languages to expect from this speaker and the question KaasuPesu just asked.
 function sttUrl(target) {
-  const lang = target === 'owner' ? 'owner' : app.call?.state.language ?? 'en';
-  return `/api/stt?${new URLSearchParams({ lang, asked: lastQuestion(target) })}`;
+  // The owner speaks the note and a new contact; the buyer speaks the call's language.
+  const lang = target === 'buyer' ? app.call?.state.language ?? 'en' : 'owner';
+  const asked = target === 'contact' ? 'Name, business, city, language and phone of a new buyer' : lastQuestion(target);
+  return `/api/stt?${new URLSearchParams({ lang, asked })}`;
 }
 
 function lastQuestion(target) {
@@ -332,7 +340,8 @@ async function stopListening() {
   }
   if (run !== demoRun) return;
   resetMic();
-  if (target === 'owner') await ownerSays(text, 'speech', audioUrl, score);
+  if (target === 'contact') fillContact(text);
+  else if (target === 'owner') await ownerSays(text, 'speech', audioUrl, score);
   else await buyerSays(text, 'speech', audioUrl, score);
 }
 
@@ -572,6 +581,26 @@ function restoreBoxes(focusedForm, caret) {
   if (caret) focused.setSelectionRange(caret.start, caret.end);
 }
 
+// The Add contact sheet: a spoken or typed line fills the fields, and the owner checks them before Save.
+function fillContact(text) {
+  const heard = String(text ?? '').trim();
+  if (!heard) {
+    update({ contactNote: 'Nothing heard. Say or type the contact again.' });
+    return;
+  }
+  update({ contactForm: { ...parseContactLine(heard), heard }, contactNote: null });
+}
+
+function saveContact(form) {
+  const fields = Object.fromEntries(['name', 'business', 'city', 'language', 'phone'].map((key) => [key, form.elements[key]?.value ?? '']));
+  const result = newContact(fields, app.contacts);
+  if (!result.ok) {
+    update({ contactForm: { ...fields, heard: app.contactForm?.heard ?? '' }, contactNote: result.reason });
+    return;
+  }
+  update({ contacts: [...app.contacts, result.contact], contactForm: null, contactNote: `${result.contact.name} added.` });
+}
+
 // --- Events ---------------------------------------------------------------------------------------
 
 $stage.addEventListener('click', (event) => {
@@ -606,6 +635,18 @@ $stage.addEventListener('click', (event) => {
     'contact-language': () => update({ contactLanguage: CONTACT_LANGUAGES.some((o) => o.id === value) ? value : 'all' }),
     'contact-state': () => update({ contactState: CONTACT_STATES.some((o) => o.id === value) ? value : 'all' }),
     'contact-period': () => update({ contactPeriod: PERIOD_IDS.includes(value) ? value : 'all' }),
+    'add-contact': () => update({ tab: 'contacts', contactForm: EMPTY_FORM, importOpen: false, openContact: null, contactNote: null }),
+    'close-contact-form': () => update({ contactForm: null }),
+    'contact-fill': () => fillContact(document.getElementById('contact-say')?.value ?? ''),
+    'contact-mic': () => (mic.target === 'contact' ? stopListening() : startListening('contact')),
+    'open-import': () => update({ importOpen: true, contactForm: null, openContact: null, contactNote: null }),
+    'close-import': () => update({ importOpen: false }),
+    'import-contacts': () => {
+      const result = importContacts(app.contacts);
+      update({ contacts: result.contacts, importOpen: false, contactNote: `${result.added} contacts imported from the sample file.` });
+    },
+    'go-tab': () => update({ tab: GO_TABS.includes(value) ? value : 'dashboard', focusContact: null }),
+    'dash-group': () => update({ tab: 'bills', billFilter: BILL_FILTERS.includes(value) ? value : 'all', focusContact: null }),
     'approve-complaint': () => update({ bills: app.bills.map((b) => (b.id === bill ? { ...b, complaint: { approvedOn: app.today } } : b)) }),
   };
   handlers[action]?.();
@@ -637,6 +678,10 @@ function sendDictation() {
 $stage.addEventListener('submit', (event) => {
   event.preventDefault();
   const form = event.target;
+  if (form.matches('[data-contact-form]')) {
+    saveContact(form);
+    return;
+  }
   if (form.matches('[data-upi]')) {
     saveUpi(form.elements.upi.value);
     return;

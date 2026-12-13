@@ -5,6 +5,7 @@
 import { rupees, dayMonth, shortDate, INTENT_LABELS } from '/src/lines.js';
 import { contactRows, contactDetail, filterContacts, CONTACT_LANGUAGES, CONTACT_STATES } from '/src/groups.js';
 import { PERIODS } from '/src/audit-filters.js';
+import { IMPORT_FILE, IMPORT_ROWS } from '/src/contact-entry.js';
 import { esc } from '/ui/parts.js';
 import { statCell, icon } from '/ui/bills-view.js';
 
@@ -14,14 +15,65 @@ const letter = (name) => esc(Array.from(name)[0] ?? '');
 
 export function renderContacts(app) {
   const all = contactRows(app.contacts, app.bills, app.today);
-  if (!all.length) return '<div class="list"><p class="empty">No contacts yet.</p></div>';
   const filters = { language: app.contactLanguage ?? 'all', state: app.contactState ?? 'all', period: app.contactPeriod ?? 'all' };
   const rows = filterContacts(all, filters, app.today);
   const list = rows.length
     ? `<section class="ios-card contacts" aria-label="Contacts">${rows.map(renderContact).join('')}</section>`
     : '<p class="empty">No buyers match these filters.</p>';
+  const body = all.length ? `${renderFilters(all, filters, app.today)}${list}` : '<p class="empty">No contacts yet.</p>';
   const open = app.openContact ? contactDetail(app.openContact, app.contacts, app.bills, app.today) : null;
-  return `<div class="list">${renderFilters(all, filters, app.today)}${list}</div>${open ? renderContactSheet(open) : ''}`;
+  const sheet = (app.contactForm && renderAddSheet(app)) || (app.importOpen && renderImportSheet(app)) || (open && renderContactSheet(open)) || '';
+  return `<div class="list">${renderToolbar(app)}${body}</div>${sheet}`;
+}
+
+// Two ways to add buyers: one sheet for by hand or by voice, and a bulk import of a sample file (simulated).
+function renderToolbar(app) {
+  const note = app.contactNote && !app.contactForm ? `<p class="muted small" role="status">${esc(app.contactNote)}</p>` : '';
+  return `<div class="jumps" role="group" aria-label="Add buyers">
+    <button type="button" class="jump primary" data-action="add-contact">${icon('plus')}<span>Add contact</span></button>
+    <button type="button" class="jump" data-action="open-import">${icon('import')}<span>Import CSV</span></button>
+  </div>${note}`;
+}
+
+// Add a contact: say or type one line, KaasuPesu fills the fields, and the owner checks them and presses Save.
+function renderAddSheet(app) {
+  const f = app.contactForm;
+  const listening = app.listening === 'contact';
+  const field = (key, label, extra = '') => `<label class="field"><span>${label}</span><input name="${key}" value="${esc(f[key])}" autocomplete="off" spellcheck="false"${extra}></label>`;
+  const options = Object.entries(LANGUAGE_NAMES).map(([id, label]) => `<option value="${id}"${f.language === id ? ' selected' : ''}>${label}</option>`).join('');
+  return `<div class="sheet-backdrop" data-action="close-contact-form"></div>
+  <section class="sheet add-sheet" role="dialog" aria-modal="true" aria-label="Add a contact">
+    <button type="button" class="sheet-close" data-action="close-contact-form" title="Close">${icon('close')}<span class="sr">Close</span></button>
+    <h3>Add a contact</h3>
+    <p class="muted small">Say or type one line: name, business, city, language, phone. Check the fields, then press Save.</p>
+    <div class="voice-fill">
+      <button type="button" class="jump primary" data-action="contact-mic" aria-pressed="${listening}">${icon('mic')}<span>${listening ? 'Stop' : 'Speak'}</span></button>
+      <input id="contact-say" value="${esc(f.heard)}" placeholder="Suresh, Suresh Textiles, Tiruppur, Tamil, 98400 12345" autocomplete="off" spellcheck="false" aria-label="The contact in one line">
+      <button type="button" class="jump" data-action="contact-fill">Fill</button>
+    </div>
+    <form class="add-form" data-contact-form>
+      ${field('name', 'Name')}${field('business', 'Business')}${field('city', 'City')}
+      <label class="field"><span>Language</span><select name="language">${options}</select></label>
+      ${field('phone', 'Phone (optional)', ' inputmode="numeric"')}
+      <div class="row"><button type="submit">Save</button></div>
+    </form>
+    ${app.contactNote ? `<p class="hint" role="status">${esc(app.contactNote)}</p>` : ''}
+  </section>`;
+}
+
+// The bulk import is simulated: the sheet shows a sample file, and Import adds its buyers. No file is read.
+function renderImportSheet(app) {
+  const names = new Set(app.contacts.map((contact) => contact.name.toLowerCase()));
+  const fresh = IMPORT_ROWS.filter((row) => !names.has(row.name.toLowerCase())).length;
+  const rows = IMPORT_ROWS.map((row) => `<tr><td>${esc(row.name)}</td><td>${esc(row.business)}</td><td>${esc(row.city)}</td><td>${LANGUAGE_NAMES[row.language]}</td></tr>`).join('');
+  return `<div class="sheet-backdrop" data-action="close-import"></div>
+  <section class="sheet import-sheet" role="dialog" aria-modal="true" aria-label="Import contacts">
+    <button type="button" class="sheet-close" data-action="close-import" title="Close">${icon('close')}<span class="sr">Close</span></button>
+    <h3>Import contacts</h3>
+    <p class="muted small">${esc(IMPORT_FILE)} · ${IMPORT_ROWS.length} rows. This is a sample file: the import is simulated.</p>
+    <div class="ios-card"><table class="import-table"><thead><tr><th>Name</th><th>Business</th><th>City</th><th>Language</th></tr></thead><tbody>${rows}</tbody></table></div>
+    <div class="row"><button type="button" data-action="import-contacts"${fresh ? '' : ' disabled'}>${fresh ? `Import ${fresh} contacts` : 'Already imported'}</button></div>
+  </section>`;
 }
 
 // Three rows of iOS-style buttons. Each button counts the buyers that its own filter alone would show.

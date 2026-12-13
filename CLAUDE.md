@@ -278,6 +278,11 @@ buyer's screen on a second device, sign-in. The research for it is in `notes/rou
 - **Contacts is a small CRM (13 Dec).** The owner asked for filters, a date partition, CRM tags and jump buttons. The
   month filter uses the buyer's last activity: the latest bill, call or payment. "Bills" and "Calls" in a buyer's
   sheet open that tab with only that buyer, and a pill clears the focus.
+- **Add contacts, the Dashboard first, and one theme (13 Dec).** The owner asked for three ways to add a buyer.
+  "Add contact" opens a sheet, where a spoken or typed line fills the fields (`src/contact-entry.js`). The owner checks
+  them before Save. "Import CSV" shows a sample file of 10 buyers, and KaasuPesu simulates the import. The app opens on the
+  Dashboard, and its buttons open the other tabs. The checks' script mode (`?sample=0`) still opens on Owner chat.
+  Only the turmeric theme shows. The Theme button is gone, and the ₹500-note styles stay in `index.html`.
 
 ## Working rules (Karpathy guidelines, applied to this folder)
 
@@ -602,8 +607,15 @@ Record what was run, when, and the result. Newest first.
   - `npm test`: 421/421. `npm run check`: 78/78.
   - A screenshot at 1328x741 was viewed.
 
-- 2026-12-13, Contacts as a small CRM (filters, the last-activity month, tags, jump buttons), on `round3`, not
-  committed. The 3 new tests came first, and they failed: `CONTACT_LANGUAGES` did not exist.
+- 2026-12-13, new contacts by voice, by hand and by a simulated import, on `round3`. The Dashboard is the first page,
+  with buttons to the other tabs, and only the turmeric theme shows. The 7 new tests came first, and they failed:
+  `src/contact-entry.js` did not exist.
+  - `npm test`: **445/445** pass. `npm run check`: **80/80** pass. The default-demo step checks the Dashboard first,
+    a tap on the Call back bar, Add from a spoken line (Suresh), and the import (26 contacts).
+  - I viewed screenshots of the Dashboard in the turmeric theme and of the Add contact sheet.
+
+- 2026-12-13, Contacts as a small CRM (filters, the last-activity month, tags, jump buttons), now in `34a168b`.
+  The 3 new tests came first, and they failed: `CONTACT_LANGUAGES` did not exist.
   - `npm test`: **438/438** pass. `npm run check`: **80/80** pass. The default-demo step also checks the English
     filter (David, John, Rahman), "Last month" (4 buyers), and both jumps for Karthik.
   - I viewed screenshots of Contacts and of Karthik's sheet.

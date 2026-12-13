@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en" data-theme="note">
+<html lang="en" data-theme="turmeric">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -410,6 +410,21 @@
   .jump.primary { background: var(--accent); color: var(--on-accent); border-color: transparent; }
   .jump:focus-visible, .focus-pill button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   .focus-pill { align-self: flex-start; display: inline-flex; align-items: center; gap: 8px; padding: 5px 6px 5px 12px; border-radius: 999px; background: var(--ink); color: var(--bg); font: 600 0.74rem var(--sans); flex: none; }
+  /* Add a contact (by hand or by voice), the simulated import, and the Dashboard's buttons to the other tabs. */
+  .add-sheet, .import-sheet { display: flex; flex-direction: column; gap: 10px; }
+  .add-sheet h3, .import-sheet h3 { margin: 0; padding-right: 36px; font: 700 1rem var(--sans); }
+  .voice-fill { display: flex; align-items: center; gap: 8px; }
+  .voice-fill input { flex: 1; min-width: 0; padding: 9px 12px; border: 1px solid var(--line); border-radius: 999px; background: var(--field); color: var(--ink); font: 0.8rem var(--sans); }
+  .add-form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 12px; }
+  .add-form .row { grid-column: 1 / -1; }
+  .field { display: flex; flex-direction: column; gap: 3px; font: 600 0.68rem var(--sans); color: var(--muted); }
+  .field input, .field select { padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--field); color: var(--ink); font: 500 0.82rem var(--sans); }
+  .import-table { width: 100%; border-collapse: collapse; font: 0.74rem var(--sans); }
+  .import-table th { padding: 4px 6px; text-align: left; font: 600 0.64rem var(--sans); color: var(--muted); }
+  .import-table td { padding: 5px 6px; border-top: 0.5px solid color-mix(in srgb, var(--ink) 10%, transparent); }
+  button.bar-row, button.dash-row { width: 100%; border: 0; background: none; padding: 0; color: var(--ink); text-align: left; cursor: pointer; }
+  button.dash-row { display: flex; justify-content: space-between; gap: 10px; font: 500 0.78rem var(--sans); }
+  button.bar-row:focus-visible, button.dash-row:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 6px; }
   .focus-pill button { width: 20px; height: 20px; border: 0; border-radius: 50%; background: color-mix(in srgb, var(--bg) 24%, transparent); color: var(--bg); font: 700 0.8rem var(--sans); line-height: 1; cursor: pointer; }
   .billpage { background: var(--field); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; }
   .billpage table { border-collapse: collapse; width: 100%; font-size: 0.8rem; }
@@ -549,8 +564,6 @@
   </main>
 </div>
 <div class="theme-dock">
-  <div class="theme-menu" id="theme-menu" role="menu" aria-label="Theme" hidden></div>
-  <button type="button" id="theme" aria-haspopup="menu" aria-expanded="false" aria-controls="theme-menu">Theme: ₹500 note</button>
   <button type="button" id="story-toggle" aria-pressed="false">Hide story</button>
   <a id="story-open" href="#story">The story</a>
   <div class="meta">
