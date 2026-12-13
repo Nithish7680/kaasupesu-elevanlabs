@@ -384,6 +384,14 @@
   .dash-list li { display: flex; justify-content: space-between; gap: 10px; padding-bottom: 6px; border-bottom: 0.5px solid color-mix(in srgb, var(--ink) 10%, transparent); font: 500 0.78rem var(--sans); }
   .dash-list li:last-child { border-bottom: 0; padding-bottom: 0; }
   .dash-list strong { font-weight: 650; white-space: nowrap; }
+  /* Audit: each call in an iOS card, with a pill button that opens the transcript sheet. */
+  .audit-row.ios-card { padding: 12px 14px; border: 0.5px solid color-mix(in srgb, var(--ink) 12%, transparent); }
+  .audit-open { justify-self: start; display: inline-flex; align-items: center; gap: 6px; border: 0; border-radius: 999px; padding: 7px 14px; background: var(--accent); color: var(--on-accent); font: 600 0.76rem var(--sans); cursor: pointer; }
+  .audit-open svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  .audit-open:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .audit-sheet { display: flex; flex-direction: column; gap: 8px; }
+  .audit-sheet-head { display: flex; align-items: baseline; gap: 10px; padding-right: 36px; }
+  .audit-sheet-head strong { font: 700 1rem var(--sans); }
   .billpage { background: var(--field); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; }
   .billpage table { border-collapse: collapse; width: 100%; font-size: 0.8rem; }
   .billpage th { text-align: left; font: 400 0.66rem var(--mono); color: var(--muted); padding: 5px 8px 5px 0; vertical-align: top; width: 42%; }

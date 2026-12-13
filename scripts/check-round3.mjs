@@ -333,21 +333,25 @@ async function dashboard(page) {
   return overview;
 }
 
-// "Load sample bills" adds seven buyers. With John paid and Priya asking not to be called, every group has bills.
+// The default demo, as a judge opens it: the 12 sample buyers are in from the start (14 bills, 15 contacts). On the
+// Audit tab, "Last month" leaves the two October calls, "Dispute" leaves Abdul's, and its transcript opens in a sheet.
 async function sampleBills(page) {
-  await openTab(page, 'settings');
-  await page.locator('#owner-screen button[data-action="load-sample"]').click();
-  await waitText(page, '#owner-screen .sample-data', 'Sample bills loaded');
+  await page.goto(page.url().replace('?sample=0', ''));
+  await page.locator('#demo-reset').click();
   await openTab(page, 'bills');
   const chips = (await page.locator('#owner-screen .filters .chip').allTextContents()).join(' | ');
-  expectEqual(chips, 'All14 | Active calls2 | Unpaid4 | Call back2 | Paused2 | Paid4', 'the filter row');
-  await page.locator('#owner-screen .filters .chip[data-value="callback"]').click();
-  await waitText(page, '#owner-screen .list', 'Farida');
-  const names = await page.locator('#owner-screen article.bill header strong').allTextContents();
-  expectEqual(names.join(', '), 'Farida, Pooja', 'the bills under Call back');
-  await page.locator('#owner-screen .filters .chip[data-value="all"]').click();
+  expectEqual(chips, 'All14 | Active calls2 | Unpaid6 | Call back2 | Paused1 | Paid3', 'the filter row');
   await openTab(page, 'contacts');
   expectEqual(await page.locator('#owner-screen .contact').count(), 15, 'contacts');
+  await openTab(page, 'audit');
+  await page.locator('#owner-screen .chip[data-action="audit-period"][data-value="last"]').click();
+  expectEqual(await page.locator('#owner-screen .audit-row').count(), 2, 'calls last month');
+  await page.locator('#owner-screen .chip[data-action="audit-outcome"][data-value="dispute"]').click();
+  expectIncludes(await textOf(page, '#owner-screen .audit-row'), 'Abdul', 'the disputed call');
+  await press(page, '#owner-screen .audit-row', 'Transcript and data');
+  await waitText(page, '#owner-screen .audit-sheet', 'Transcript');
+  await page.locator('#owner-screen .audit-sheet .sheet-close').click();
+  expectEqual(await page.locator('#owner-screen .audit-sheet').count(), 0, 'open transcript sheets after Close');
   await openTab(page, 'owner');
   return chips;
 }
@@ -380,7 +384,7 @@ export function round3Steps(page) {
       ['Priya says "inime call pannaadheenga": the call ends, Bills says "Asked not to call", and Call again is refused', () => stopCalling(page)],
       ['a WhatsApp bill above ₹1,00,000 keeps its Pay now link and says the UPI limit; one of ₹40,000 does not', () => upiLimit(page)],
       ['when the browser refuses to save, the date still moves and a quiet note says so', () => saveRefused(page)],
-      ['"Load sample bills" on Settings adds twelve buyers: 14 bills across Active calls, Unpaid, Call back, Paused and Paid', () => sampleBills(page)],
+      ['the default demo has 14 bills and 15 contacts; on Audit, "Last month" and "Dispute" leave Abdul\'s call, and its transcript sheet opens and closes', () => sampleBills(page)],
     ],
   };
 }

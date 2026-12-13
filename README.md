@@ -70,14 +70,16 @@ These parts follow the Round 1 idea after the first call. They work with no keys
 15. **The Audit tab.** Press "Audit" on the owner's phone. Each call has one row with a level: High, Medium or Low.
     Rules set the level, and the row lists the reasons. Press "Transcript and data" to see the owner's note, the
     whole transcript and each saved field by its name. A spoken message shows the score of the browser's speech
-    recognition, if the browser gives one.
+    recognition, if the browser gives one. One row of buttons filters the calls by disposition, such
+    as Promised or Dispute. A second row filters them by date: This month or Last month. "Transcript and data" opens
+    a sheet, and Close shuts it.
 16. **Groups on Bills.** Each bill is in one group: Active calls (a promise that is not past), Unpaid, Call back (the
     buyer asked to be called later), Paused and Paid. A row of buttons above the bills shows one group, or all.
 17. **The Contacts tab.** Each buyer has one row: the amount due, the number of bills, and whether KaasuPesu can call
     the buyer. Tap a row to open the buyer's sheet: their totals and one card for each bill, with its last call.
     Close shuts the sheet.
-18. **The Settings tab.** It shows which AI parts are on, and it holds the borrowing rate and the UPI ID. "Load sample
-    bills" adds 12 sample buyers, with bills in every group. "Reset demo" removes them.
+18. **The Settings tab.** It shows which AI parts are on, and it holds the borrowing rate and the UPI ID. The demo
+    starts with 12 sample buyers, with bills in every group. "Reset demo" brings them back.
 19. **The Dashboard tab.** It shows the owner's numbers in one place. The top card has the amount outstanding, the
     amount past 45 days and the amount recovered. It also has the average days to pay, the promises kept and the
     follow-ups due. Two bar charts show the bills by group and the unpaid bills by age. Two lists show the promises

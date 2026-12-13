@@ -50,7 +50,8 @@ flowchart LR
 | `src/agents.js` | The Agents tab: five agents, what each collected, what it runs on and its fallback, read from the screen's state | `test/agents.test.js` |
 | `src/audit.js` | The Audit tab: one row per call, with a level that rules set, the transcript, the owner's note, the speech scores and each saved field | `test/audit.test.js` |
 | `src/groups.js` | The groups on Bills (Active calls, Unpaid, Call back, Paused, Paid), and the rows and the sheet on Contacts | `test/groups.test.js` |
-| `src/sample.js` | The 12 sample buyers that "Load sample bills" adds. The sample calls replay through the call engine | `test/sample.test.js` |
+| `src/sample.js` | The 12 sample buyers that the demo starts with. The sample calls replay through the call engine | `test/sample.test.js` |
+| `src/audit-filters.js` | The Audit tab's filters: by disposition, and by month from the demo's date | `test/audit-filters.test.js` |
 | `src/dashboard.js` | The Dashboard tab: the owner's KPIs, the bills by group and by age, the promises due and the top dues | `test/dashboard.test.js` |
 | `src/interest.js` | The MSME interest estimate and the RBI Bank Rate history | `test/interest.test.js` |
 | `src/complaint.js` | When a complaint is ready, and the draft for the MSME ODR portal | `test/complaint.test.js` |

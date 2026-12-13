@@ -57,7 +57,7 @@ test('the sample calls come from the call engine: a promise of 30 November, and 
   const sunita = bills.find((b) => b.id === 'b-sample-sunita');
   assert.equal(sunita.promisedDate, '2026-11-25');
   const david = bills.find((b) => b.id === 'b-sample-david');
-  assert.deepEqual([david.paid, david.paidSource, david.paidDate], [true, 'buyer', '2026-11-10']);
+  assert.deepEqual([david.paid, david.paidSource, david.paidDate], [true, 'buyer', '2026-10-28']);
   const abdul = bills.find((b) => b.id === 'b-sample-abdul');
   assert.deepEqual([abdul.disputed, abdul.calls.at(-1).outcome], [true, 'dispute']);
 });

@@ -1,37 +1,65 @@
-// The owner's phone, Audit tab: one ruled row per call with its confidence level, and folded under it the reasons,
-// the owner's note, the whole transcript and every saved field. State in, HTML out (the rows are src/audit.js).
+// The owner's phone, Audit tab: one iOS card per call with its confidence level. Two rows of filter buttons pick the
+// calls by disposition and by month. "Transcript and data" opens a sheet with the reasons, the owner's note, the
+// whole transcript and every saved field. State in, HTML out (the rows are src/audit.js, the filters
+// src/audit-filters.js).
 import { auditCalls, auditTotals } from '/src/audit.js';
+import { PERIODS, outcomeOptions, filterAuditRows } from '/src/audit-filters.js';
 import { formatOffset } from '/src/flows.js';
 import { esc, glossOf } from '/ui/parts.js';
+import { icon } from '/ui/bills-view.js';
 
 const LEVEL_LABELS = { high: 'High', medium: 'Medium', low: 'Low' };
+const keyOf = (row) => `${row.billId}:${row.callIndex}`;
 
 export function renderAudit(app) {
-  const rows = auditCalls(app);
-  if (!rows.length) {
+  const all = auditCalls(app);
+  if (!all.length) {
     return '<div class="list audit"><p class="muted small">No calls yet. Each call KaasuPesu makes is listed here, with how sure it can be of what it captured.</p></div>';
   }
+  const filters = { outcome: app.auditOutcome ?? 'all', period: app.auditPeriod ?? 'all' };
+  const rows = filterAuditRows(all, filters, app.today);
   const t = auditTotals(rows);
+  const open = all.find((row) => keyOf(row) === app.openAudit);
   return `<div class="list audit">
+    ${renderFilters(all, filters, app.today)}
     <p class="muted small">${t.calls} ${t.calls === 1 ? 'call' : 'calls'} · High ${t.high} · Medium ${t.medium} · Low ${t.low}.
       Rules set the level: low for no clear answer, medium when KaasuPesu asked again or a needed detail is empty.
       Fixed lines write the summary. No model writes it.</p>
-    ${rows.map((row) => renderRow(app, row)).join('')}
-  </div>`;
+    ${rows.map(renderRow).join('') || '<p class="empty">No calls match these filters.</p>'}
+  </div>${open ? renderSheet(open) : ''}`;
 }
 
-function renderRow(app, row) {
-  const key = `${row.billId}:${row.callIndex}`;
-  const open = app.openAudit === key;
+// Two rows of iOS-style buttons, as on Bills: the disposition of the call, then the month. Each shows its count.
+function renderFilters(rows, filters, today) {
+  const chip = (action, id, label, count, pressed) => `<button type="button" class="chip" data-action="${action}" data-value="${esc(id)}" aria-pressed="${pressed}">${esc(label)}<span>${count}</span></button>`;
+  const outcomes = outcomeOptions(rows).map((o) => chip('audit-outcome', o.id, o.label, o.count, o.id === filters.outcome)).join('');
+  const periods = PERIODS.map((p) => chip('audit-period', p.id, p.label, filterAuditRows(rows, { period: p.id }, today).length, p.id === filters.period)).join('');
+  return `<div class="filters" role="group" aria-label="Disposition">${outcomes}</div>
+    <div class="filters" role="group" aria-label="Date">${periods}</div>`;
+}
+
+function renderRow(row) {
   const meta = [row.time, row.language, row.auto ? 'automatic follow-up' : null,
     row.speechScore === null ? null : `lowest speech score ${row.speechScore.toFixed(2)}`].filter(Boolean);
-  return `<article class="audit-row" data-audit="${esc(key)}">
+  return `<article class="audit-row ios-card" data-audit="${esc(keyOf(row))}">
     <header><strong>${esc(row.buyer)}</strong><span class="level l-${esc(row.confidence.level)}">${esc(LEVEL_LABELS[row.confidence.level])}</span></header>
     <p class="small"><strong>${esc(row.outcomeLabel)}.</strong> ${esc(row.description)}</p>
     <p class="muted small mono">${meta.map(esc).join(' · ')}</p>
-    <button type="button" class="ghost" data-action="toggle-audit" data-bill="${esc(row.billId)}" data-call="${row.callIndex}" aria-expanded="${open}">${open ? 'Hide details' : 'Transcript and data'}</button>
-    ${open ? renderDetails(row) : ''}
+    <button type="button" class="audit-open" data-action="toggle-audit" data-bill="${esc(row.billId)}" data-call="${row.callIndex}">${icon('calls')}<span>Transcript and data</span></button>
   </article>`;
+}
+
+// One call's sheet over the list. Close, or a tap outside the sheet, shuts it.
+function renderSheet(row) {
+  const close = `data-action="toggle-audit" data-bill="${esc(row.billId)}" data-call="${row.callIndex}"`;
+  return `<div class="sheet-backdrop" ${close}></div>
+  <section class="sheet audit-sheet" role="dialog" aria-modal="true" aria-label="Transcript and data">
+    <button type="button" class="sheet-close" ${close} title="Close">${icon('close')}<span class="sr">Close</span></button>
+    <header class="audit-sheet-head"><strong>${esc(row.buyer)}</strong><span class="level l-${esc(row.confidence.level)}">${esc(LEVEL_LABELS[row.confidence.level])}</span></header>
+    <p class="small"><strong>${esc(row.outcomeLabel)}.</strong> ${esc(row.description)}</p>
+    <p class="muted small mono">${esc([row.time, row.language].filter(Boolean).join(' · '))}</p>
+    ${renderDetails(row)}
+  </section>`;
 }
 
 function renderDetails(row) {

@@ -136,8 +136,8 @@ The owner pasted the organisers' page (Scaler × Wispr, "India Runs on Voice") o
   "Who is the user, how big is the pain, and how big is the market?", "Why would users switch to this, and can
   others copy it?", "Does the live product deliver, and does the build fit the problem?" and "Do you know what could
   kill it, and do you answer straight?"
-- The deck for the finale is `deck/KaasuPesu-pitch-deck-round3-jury.pdf` (21 pages). Page 12 tells why owners
-  switch and if others can copy KaasuPesu. Page 18 names five risks. `notes/round3/jury-prep.md` has the stage plan
+- The deck for the finale is `deck/KaasuPesu-pitch-deck-round3-jury.pdf` (22 pages). Page 3 shows the MSME
+  Samadhaan figures. Page 13 tells why owners switch and if others can copy KaasuPesu. Page 19 names five risks. `notes/round3/jury-prep.md` has the stage plan
   and the answers to likely questions. Both stay on the owner's Mac.
 
 ### Rules for Round 3 work
@@ -247,10 +247,11 @@ buyer's screen on a second device, sign-in. The research for it is in `notes/rou
   If the buyer asked for a call later in the last call, the bill is in Call back. A promise for today or a later day
   is an Active call. All other bills are Unpaid: not called yet, a missed promise, a dispute or no clear answer. A row
   of buttons above the bills shows one group, or all. `src/groups.js` holds the rules.
-- **Sample bills come from a button (13 Dec).** The owner chose it. "Load sample bills" on Settings adds 12 sample
-  buyers, with bills in every group. The seed stays as it is, so the scripted demo, its checks and the deck page
-  "What the code does today" (it names three sample buyers) stay true. The five sample calls replay through the call
-  engine, so they pass the saved-data checks. "Reset demo" removes them.
+- **The sample buyers are in the demo from the start (13 Dec).** The owner first chose a button, then asked for no
+  button. The demo opens with 15 buyers and 14 bills. The browser checks open the page with `?sample=0`, so they
+  start from the three buyers of the Activity 2 script. One last step checks the default demo. The five sample
+  calls replay through the call engine, so they pass the saved-data checks. The deck page "What the code does
+  today" names three sample buyers, so it needs an update.
 - **The bottom bar holds only the demo controls (13 Dec).** The owner asked to remove the status line, the "Today"
   label and the prototype note. The demo's date shows beside the clock on the laptop and on the phone, and KaasuPesu
   works from that date. The status line and the prototype note moved to Settings, so the Round 2 notice "OpenAI key
@@ -261,6 +262,12 @@ buyer's screen on a second device, sign-in. The research for it is in `notes/rou
   Bills (`src/dashboard.js`), so it adds no data and calls no AI. The owner asked for a dashboard like ORAI Business
   Suite. Its connector needs a sign-in, so I did not see it. The layout is a common one: KPI tiles, two bar charts and
   two lists.
+- **Audit filters and the transcript sheet (13 Dec).** The owner asked for a disposition filter and a date filter with
+  this month and last month. The months count from the demo's date, so on 20 Nov 2026 "Last month" is October. Two
+  sample calls are in October for that reason. "Transcript and data" opens a sheet, as the bill page does.
+  `src/audit-filters.js` holds the rules, and `src/audit.js` did not change.
+- **The demo date stays 20 Nov 2026 (13 Dec).** The owner first chose to move it to 13 Dec 2026. A count found about
+  450 date lines in 24 files, and the MSME interest maths was among them. Thus the owner chose to skip the move.
 
 ## Working rules (Karpathy guidelines, applied to this folder)
 
@@ -283,7 +290,7 @@ buyer's screen on a second device, sign-in. The research for it is in `notes/rou
 | 16 kHz WAV for Wispr | `src/audio.js` | Pure encoder; the browser resamples its recording and this writes the file. |
 | Live check of the keyed path | `scripts/smoke.js` | `npm run smoke`; needs the keys in `.env`. |
 | Browser check of the demo | `scripts/check-demo.mjs`, `check-page.mjs`, `check-round3.mjs` | `npm run check`: the scripted demo and the Round 3 steps in headless Chromium at 1328x741 and 375 px, with no keys. Needs playwright-core and a headless Chromium on the machine (`PLAYWRIGHT_CORE`, `CHROME_BIN`). |
-| Round 3 logic | `src/followups.js`, `src/stats.js`, `src/interest.js`, `src/complaint.js`, `src/upi.js`, `src/store.js`, `src/actions.js`, `src/roi.js`, `src/invoice.js`, `src/agents.js`, `src/audit.js`, `src/groups.js`, `src/sample.js`, `src/dashboard.js` | Pure, tested in Node: follow-ups and the call guard, the numbers, the MSME interest, the complaint draft, the UPI link, the saved data, the owner's actions, the ROI meter, the invoice number and the bill page, the Agents tab, the Audit tab, the groups on Bills, the rows and the sheet on Contacts, the sample bills, and the Dashboard. |
+| Round 3 logic | `src/followups.js`, `src/stats.js`, `src/interest.js`, `src/complaint.js`, `src/upi.js`, `src/store.js`, `src/actions.js`, `src/roi.js`, `src/invoice.js`, `src/agents.js`, `src/audit.js`, `src/groups.js`, `src/sample.js`, `src/dashboard.js` | Pure, tested in Node: follow-ups and the call guard, the numbers, the MSME interest, the complaint draft, the UPI link, the saved data, the owner's actions, the ROI meter, the invoice number and the bill page, the Agents tab, the Audit tab, the groups on Bills, the rows and the sheet on Contacts, the sample bills, the Dashboard, and the Audit filters (`src/audit-filters.js`). |
 | Local server | `server.js` | Node built-ins only. Listens on `HOST` (127.0.0.1 by default). Keys never reach the browser. |
 | Live link's AI routes | `api/ai.js`, `vercel.json`, `.vercelignore` | One Vercel Function (Web `fetch` signature) for config, voice and reading, with keys from the Vercel project's Environment Variables. Repeats `server.js`'s HTTP glue on purpose, so `server.js` and the Docker image stay unchanged; both share `src/ai.js`. |
 | Container | `Dockerfile`, `docker-compose.yml`, `.dockerignore` | Node 22 and the app's files, no install step. Listens on 0.0.0.0 and never gets keys. |
@@ -546,6 +553,12 @@ Copy `.env.example` to `.env` and add `OPENAI_API_KEY`, `ELEVENLABS_API_KEY` and
 
 Record what was run, when, and the result. Newest first.
 
+- 2026-12-13, deck page 3, "The official route" (local only). It shows the MSME Samadhaan figures as the portal
+  showed them on 13 Dec: 1,22,460 cases, 51,420 under consideration, 32,951 applications not opened, and
+  ₹33,451 crore payable, ₹10,803 crore in closed cases, so ₹22,648 crore still open. The portal gives no date for
+  them. The quote of Bharat Chhajer comes from a SAG Infotech post from early 2024. Every page reference after
+  page 2 moved by one.
+
 - 2026-12-13, 12:22, the ElevenLabs key and speech-to-text. A 4.8 s spoken note (16 kHz mono PCM16 WAV, made with
   macOS `say`) went to `/v1/speech-to-text` with `scribe_v2` and `scribe_v1`. Both answered 401
   `missing_permissions`: the key in `.env` does not have the `speech_to_text` permission. No code changed.
@@ -567,7 +580,16 @@ Record what was run, when, and the result. Newest first.
   - `npm test`: 421/421. `npm run check`: 78/78.
   - A screenshot at 1328x741 was viewed.
 
-- 2026-12-13, the contact sheet, the Dashboard tab and 5 more sample buyers, on `round3`, not committed. The tests
+- 2026-12-13, the sample buyers by default, the Audit filters and the transcript sheet, on `round3`, not committed.
+  Before this work, commit `b46bb7e` went to `main` and to GitHub, after the owner said "push it". The filter test
+  came first, and it failed: `src/audit-filters.js` did not exist.
+  - `npm test`: **435/435** pass. `npm run check`: **80/80** pass, with zero console errors. The checks open the
+    page with `?sample=0`. A last step checks the default demo: 14 bills, 15 contacts, "Last month" and "Dispute"
+    leave Abdul's call, and its sheet opens and closes.
+  - I viewed screenshots of the Audit tab and of Abdul's transcript sheet.
+  - Not checked: Docker with these files.
+
+- 2026-12-13, the contact sheet, the Dashboard tab and 5 more sample buyers, on `round3`, now in `b46bb7e`. The tests
   came first, and 5 of them failed: `src/dashboard.js` and `contactDetail` did not exist, and the sample tests
   expected 12 buyers.
   - `npm test`: **427/427** pass.

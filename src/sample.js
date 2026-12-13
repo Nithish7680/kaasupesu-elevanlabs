@@ -77,12 +77,13 @@ export const SAMPLE_BILLS = Object.freeze([
   // Active calls: on 17 November, Sunita promised the 25th and said yes to the bill on WhatsApp.
   withCall(sampleBill('b-sample-sunita', 'sample-sunita', 31000, '2026-10-24', 'LF-2026/128'),
     { date: '2026-11-17', time: '17 Nov, 3:20 pm', replies: ['25 tareekh tak kar denge', SAMPLE_YES_NO.hi[0]] }),
-  // Paid: on 10 November, David said the money had gone, and gave the reference. The buyer's word marks it paid.
+  // Paid: on 28 October, David said the money had gone, and gave the reference. The buyer's word marks it paid.
+  // This call and Abdul's are last month's, for the Audit tab's month filter.
   withCall(sampleBill('b-sample-david', 'sample-david', 14200, '2026-10-05', 'LF-2026/112'),
-    { date: '2026-11-10', time: '10 Nov, 10:15 am', replies: [SAMPLE_REPLIES.en[2], 'NEFT, reference 4521'] }),
-  // Unpaid: on 16 November, Abdul said the goods were not right. KaasuPesu does not call a disputed bill by itself.
+    { date: '2026-10-28', time: '28 Oct, 10:15 am', replies: [SAMPLE_REPLIES.en[2], 'NEFT, reference 4521'] }),
+  // Unpaid: on 30 October, Abdul said the goods were not right. KaasuPesu does not call a disputed bill by itself.
   withCall(sampleBill('b-sample-abdul', 'sample-abdul', 19800, '2026-10-10', 'LF-2026/115'),
-    { date: '2026-11-16', time: '16 Nov, 12:40 pm', replies: [SAMPLE_REPLIES.ta[3]] }),
+    { date: '2026-10-30', time: '30 Oct, 12:40 pm', replies: [SAMPLE_REPLIES.ta[3]] }),
   // Call back: on 19 November, Pooja was in a meeting and asked for a call two days later.
   withCall(sampleBill('b-sample-pooja', 'sample-pooja', 16500, '2026-10-22', 'LF-2026/127'),
     { date: '2026-11-19', time: '19 Nov, 6:05 pm', replies: [SAMPLE_REPLIES.hi[4], 'parson dopahar 2 baje'] }),

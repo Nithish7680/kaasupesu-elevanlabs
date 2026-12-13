@@ -1,11 +1,10 @@
 // The owner's phone, Settings tab, one iOS card for each part: which AI parts are on, the owner's own yearly
-// borrowing rate for the ROI meter on Bills, the owner's UPI ID for the Pay now link in the WhatsApp bill, and the
-// sample bills for the demo. State in, HTML out. Nothing is filled in for the owner.
+// borrowing rate for the ROI meter on Bills, the owner's UPI ID for the Pay now link in the WhatsApp bill.
+// State in, HTML out. Nothing is filled in for the owner.
 import { esc } from '/ui/parts.js';
-import { hasSampleData, SAMPLE_BILL_IDS } from '/src/sample.js';
 
 export function renderSettings(app) {
-  return `<div class="list">${renderStatus(app)}${renderRateSetting(app)}${renderUpiSetting(app)}${renderSampleData(app)}</div>`;
+  return `<div class="list">${renderStatus(app)}${renderRateSetting(app)}${renderUpiSetting(app)}</div>`;
 }
 
 // Which AI parts are on. Each key turns on its own part; without it the browser or the built-in rules take its place.
@@ -47,12 +46,3 @@ function renderUpiSetting(app) {
   </form>`;
 }
 
-// Sample buyers for the demo, one press away. "Reset demo" removes them, and the seed stays as it is.
-function renderSampleData(app) {
-  const loaded = hasSampleData(app);
-  return `<section class="ios-card settings-card sample-data" aria-label="Demo data">
-    <h3>Demo data</h3>
-    <p class="muted small">Adds ${SAMPLE_BILL_IDS.length} sample buyers, with bills in every group on Bills. "Reset demo" removes them.</p>
-    <div class="row"><button type="button" data-action="load-sample"${loaded ? ' disabled' : ''}>${loaded ? 'Sample bills loaded' : 'Load sample bills'}</button></div>
-  </section>`;
-}

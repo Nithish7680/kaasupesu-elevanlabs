@@ -340,7 +340,7 @@ async function runView(browser, view, port) {
   const context = await browser.newContext({ viewport: view.size });
   const page = await context.newPage();
   const errors = watchErrors(page);
-  await page.goto(`http://127.0.0.1:${port}/`);
+  await page.goto(`http://127.0.0.1:${port}/?sample=0`); // the three buyers of the Activity 2 script; the last step opens the default demo
   const outcomes = await runSteps(view.name, [...demoSteps(page, view), ...dateSteps(page)]);
   const clean = await check(view.name, 'zero console errors, page errors and failed requests', () => {
     if (errors.length) throw new Error(errors.join(' | '));

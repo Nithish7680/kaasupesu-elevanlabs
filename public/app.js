@@ -27,6 +27,7 @@ import { renderContacts } from '/ui/contacts-view.js';
 import { renderDashboard } from '/ui/dashboard-view.js';
 import { BILL_FILTERS } from '/src/groups.js';
 import { addSampleData } from '/src/sample.js';
+import { PERIOD_IDS, OUTCOME_IDS } from '/src/audit-filters.js';
 import { speechScore, nextOwnerNote } from '/src/audit.js';
 import { loadSaved, saveState, clearSaved } from '/ui/save.js';
 
@@ -41,7 +42,11 @@ const FREE_TEXT_STEPS = new Set(['idle', 'collecting', 'correcting', 'ready']);
 const WEEK_DAYS = 7; // what the "+1 week" demo control adds
 // What is saved in this browser, and what a first visit (or a reset) starts from.
 const SAVED_FIELDS = ['today', 'bills', 'contacts', 'settings'];
-const SEED = Object.freeze({ today: TODAY, bills: BILLS, contacts: CONTACTS, settings: Object.freeze({ upiId: '', borrowRatePercent: null }) });
+// The demo starts with the 12 sample buyers. The browser checks open the page with ?sample=0, so they start from the
+// three buyers of the Activity 2 script, as the Round 2 demo did.
+const WITH_SAMPLES = new URLSearchParams(location.search).get('sample') !== '0';
+const START = WITH_SAMPLES ? addSampleData({ bills: BILLS, contacts: CONTACTS }) : { bills: BILLS, contacts: CONTACTS };
+const SEED = Object.freeze({ today: TODAY, bills: START.bills, contacts: START.contacts, settings: Object.freeze({ upiId: '', borrowRatePercent: null }) });
 // Why a call does not start, in one line (the reasons of mayCall in src/followups.js).
 const REFUSALS = {
   paid: (c) => `Not calling ${c.name}: this bill is paid.`,
@@ -107,6 +112,8 @@ function startState() {
     call: null,
     openBill: null,
     openAudit: null, // the Audit tab row that is open, as 'billId:callIndex'
+    auditOutcome: 'all', // the Audit tab's disposition filter
+    auditPeriod: 'all', // the Audit tab's month filter
     ownerNote: [], // the owner's messages of the note in progress; a call the owner starts saves them
   };
 }
@@ -583,7 +590,8 @@ $stage.addEventListener('click', (event) => {
     'toggle-complaint': () => update({ openComplaint: app.openComplaint === bill ? null : bill }),
     'toggle-billpage': () => update({ openBillPage: app.openBillPage === bill ? null : bill, invoiceNote: null }),
     'bill-filter': () => update({ billFilter: BILL_FILTERS.includes(value) ? value : 'all' }),
-    'load-sample': () => update(addSampleData(app)),
+    'audit-outcome': () => update({ auditOutcome: OUTCOME_IDS.includes(value) ? value : 'all' }),
+    'audit-period': () => update({ auditPeriod: PERIOD_IDS.includes(value) ? value : 'all' }),
     'toggle-contact': () => update({ openContact: app.openContact === contact ? null : contact }),
     'approve-complaint': () => update({ bills: app.bills.map((b) => (b.id === bill ? { ...b, complaint: { approvedOn: app.today } } : b)) }),
   };

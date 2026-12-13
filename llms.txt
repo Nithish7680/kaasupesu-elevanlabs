@@ -29,7 +29,8 @@ the decisions, the open assumptions and the verification log. The spec is the Ac
 - [src/agents.js](src/agents.js): the Agents tab, five agents and what each collected
 - [src/audit.js](src/audit.js): the Audit tab, one row per call with its level, transcript, owner's note and saved fields
 - [src/groups.js](src/groups.js): the groups on Bills and the rows on Contacts
-- [src/sample.js](src/sample.js): the sample buyers that "Load sample bills" adds on Settings
+- [src/sample.js](src/sample.js): the 12 sample buyers that the demo starts with
+- [src/audit-filters.js](src/audit-filters.js): the Audit tab's filters, by disposition and by month
 - [src/dashboard.js](src/dashboard.js): the Dashboard tab, the owner's numbers in one place
 - [src/store.js](src/store.js), [src/upi.js](src/upi.js), [src/stats.js](src/stats.js), [src/actions.js](src/actions.js): saved data, the UPI link, the numbers, the owner's actions
 - [server.js](server.js): local server; holds the keys and forwards the AI routes
