@@ -34,7 +34,7 @@ const SEL = {
   bot: '#owner-screen .chat .bubble.bot', buyer: '#buyer-screen', agentTurn: '#buyer-screen .turn.agent', stepNow: '#steps li.now',
 };
 const TEXT = {
-  amountChoice: 'Forty thousand-aa, fourteen thousand-aa?', calling: 'Seri, Ramesh-ku call pannren.',
+  amountChoice: 'Forty thousand-aa, fourteen thousand-aa?', calling: 'Seri, ippove Ramesh-ku call pannren.',
   readBack: 'Sharma Garments, ₹40,000, October 12 bill. Ramesh-ku Hindi-la call pannattuma?',
   voiceNote: 'Ramesh sir November 30-kulla pay pannidrennu sonnaru.', busyCall: 'Finish the current call first.',
 };

@@ -112,8 +112,8 @@ with a real OpenAI key (see the verification log in [CLAUDE.md](CLAUDE.md)):
 
 | Line not in the script | Built-in rules only | With GPT |
 |---|---|---|
-| Owner: "Ramesh-ku oru call podu, Sharma Garments Delhi. Naarpadhu aayiram innum varala, October 12 bill." | Asks for the amount again: "Evvalavu baakki?" | Reads the bill back: "Sharma Garments, ₹40,000, October 12 bill." |
-| Buyer: "Main accounts nahi dekhta, Suresh ji se baat kariye" | Hears no date and asks "Could you give me a date?" | Understands it's the wrong person: "Sorry to bother you. Who handles payments?" |
+| Owner: "Ramesh-ku oru call podu, Sharma Garments Delhi. Naarpadhu aayiram innum varala, October 12 bill." | Asks for the amount again: "Evvalavu baakki irukku?" | Reads the bill back: "Sharma Garments, ₹40,000, October 12 bill." |
+| Buyer: "Main accounts nahi dekhta, Suresh ji se baat kariye" | Hears no date and asks "Could you give me a date that works for you?" | Understands it's the wrong person: "Oh, sorry to bother you. Could you tell me who handles payments?" |
 | Four more: "agle mahine 5 tareekh tak pakka kar denge", a complaint about defects, "kal hi NEFT kar diya tha" and an English note | Right | Right |
 
 The rules already cover the scripted demo and close variants. GPT catches what they miss, such as numbers said

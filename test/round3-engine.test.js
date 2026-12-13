@@ -13,7 +13,7 @@ import { toSaved, fromSaved } from '../src/store.js';
 
 const OWNER_NOTE = 'Delhi-la Sharma Garments kitta ₹40,000 baakki irukku. October 12 bill. Avanga accountant Ramesh-ku call pannu.';
 const READ_BACK = 'Sharma Garments, ₹40,000, October 12 bill. Ramesh-ku Hindi-la call pannattuma?';
-const STOP_LINE = "Sorry for the trouble. I'll tell Lakshmi Fabrics, and we won't call you again.";
+const STOP_LINE = "I'm sorry for the trouble. I'll let Lakshmi Fabrics know, and we won't call you again.";
 
 const contact = (id, extra = {}) => ({ ...CONTACTS.find((c) => c.id === id), ...extra });
 const seedBill = (id) => BILLS.find((b) => b.id === id);
@@ -184,7 +184,7 @@ test('asked not to call, KaasuPesu apologises, says it will tell the owner, and 
   const { state, out } = runCall(rameshBill(), contact('ramesh'), [reply('mujhe dobara call mat karna', 12)]);
 
   // Assert
-  assert.deepEqual(glosses(out[1]), [STOP_LINE, 'Thank you, Ramesh ji.']);
+  assert.deepEqual(glosses(out[1]), [STOP_LINE, 'Thank you so much, Ramesh ji.']);
   assert.equal(out[1][0].key, 'stopCalling');
   assert.equal(out[1][0].speak.lang, 'hi-IN');
   assert.equal(out[1][0].speak.tone, 'gently');
@@ -196,12 +196,12 @@ test('asked not to call, KaasuPesu apologises, says it will tell the owner, and 
   assert.equal(priya.out[1][0].speak.lang, 'ta-IN');
   assert.equal(priya.state.outcome, 'stop_calling');
   const john = runCall(seedBill('b-john'), contact('john'), [reply("Please don't call me again", 5)]);
-  assert.equal(john.out[1][0].text, "Sorry for the trouble. I'll tell Lakshmi Fabrics, and we won't call you again.");
+  assert.equal(john.out[1][0].text, "I'm sorry for the trouble. I'll let Lakshmi Fabrics know, and we won't call you again.");
 });
 
 test('a refusal after another question still ends the call: at the callback time, the bill offer, the payment contact and the paid reference', () => {
   const later = runCall(rameshBill(), contact('ramesh'), [reply('meeting mein hoon, shaam ko call karo', 6), reply("don't call me again", 12)]);
-  assert.deepEqual(glosses(later.out[2]), [STOP_LINE, 'Thank you, Ramesh ji.']);
+  assert.deepEqual(glosses(later.out[2]), [STOP_LINE, 'Thank you so much, Ramesh ji.']);
   assert.deepEqual([later.state.outcome, later.state.callback], ['stop_calling', '']);
 
   const promised = runCall(rameshBill(), contact('ramesh'), [reply('30 tareekh tak kar denge', 8), reply("don't call me again", 14)]);
@@ -222,7 +222,7 @@ test('the rule beats a model label, and a model stop_calling label is used', () 
   const stop = { intent: 'stop_calling', dateText: '', reason: '', tone: 'annoyed' };
   const model = runCall(rameshBill(), contact('ramesh'), [reply('please take us off your list', 5, stop)]);
   assert.deepEqual([model.state.outcome, model.state.tone, model.state.ended], ['stop_calling', 'annoyed', true]);
-  assert.deepEqual(glosses(model.out[1]), [STOP_LINE, 'Thank you, Ramesh ji.']);
+  assert.deepEqual(glosses(model.out[1]), [STOP_LINE, 'Thank you so much, Ramesh ji.']);
 });
 
 test('the owner hears who asked not to be called, and the next step is to speak to them directly', () => {

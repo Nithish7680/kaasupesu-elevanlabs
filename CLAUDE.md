@@ -266,6 +266,13 @@ buyer's screen on a second device, sign-in. The research for it is in `notes/rou
   this month and last month. The months count from the demo's date, so on 20 Nov 2026 "Last month" is October. Two
   sample calls are in October for that reason. "Transcript and data" opens a sheet, as the bill page does.
   `src/audit-filters.js` holds the rules, and `src/audit.js` did not change.
+- **The lines sound like a person (13 Dec).** The owner asked for human words in Owner chat and on the call, in all
+  languages. The lines are still fixed strings, so a model never writes what KaasuPesu says. The lines that the
+  Activity 2 prompt quotes did not change. The other lines got a spoken style: an acknowledgement ("சரிங்க", "no
+  problem"), a polite question and a warm close. Each Hindi and Tamil line keeps the facts of its English gloss and can add
+  a soft opening word, because the gloss shows under the line and the browser's voice speaks it. The Hindi lines use "हम" or a form with no
+  gender, because a first-person verb in Hindi shows gender. The owner's commands (mark paid, pause, resume) did not
+  change: the tests pin them, and the demo does not use them.
 - **The demo date stays 20 Nov 2026 (13 Dec).** The owner first chose to move it to 13 Dec 2026. A count found about
   450 date lines in 24 files, and the MSME interest maths was among them. Thus the owner chose to skip the move.
 
@@ -552,6 +559,18 @@ Copy `.env.example` to `.env` and add `OPENAI_API_KEY`, `ELEVENLABS_API_KEY` and
 ## Verification log
 
 Record what was run, when, and the result. Newest first.
+
+- 2026-12-13, 13:20, the human-like lines, on `round3`, not committed. The tests came first: 14 expected lines in
+  `test/logic.test.js`, `test/round3-engine.test.js` and `scripts/check-demo.mjs` got the new words, and 11 tests
+  failed. After the change in `src/lines.js`, 2 more failed: their expected lines were not in the first list. I
+  changed them too.
+  - `npm test`: **435/435**. `npm run check`: **80/80**, with zero console errors.
+  - Live: ElevenLabs spoke the new Tamil greeting, the Tamil thanks, the Tamil MSME line and the Hindi greeting.
+    Scribe gave back the right words, amount, date and "45" for each line.
+  - The README quotes three changed lines, so it changed too. The thanks line has no day wish, because it also ends a
+    call after a dispute or "don't call me again". The retry notes say "konja naal" (a few days): the code waits
+    3 days (`RETRY_DAYS`). The next step on the summary still says "Rendu naal" (2 days). I did not change it.
+  - Not checked: a native Hindi speaker's review, and the owner's own listen in the browser.
 
 - 2026-12-13, deck page 3, "The official route" (local only). It shows the MSME Samadhaan figures as the portal
   showed them on 13 Dec: 1,22,460 cases, 51,420 under consideration, 32,951 applications not opened, and

@@ -310,7 +310,7 @@ test('a vague reply is asked for a date once, then logged as no date', () => {
   const { state, out, ctx } = runCall(rameshBill, contact('ramesh'), [
     reply('agle hafte dekhte hain', 8), reply('jaldi', 16),
   ]);
-  assert.deepEqual(glosses(out[1]), ['Could you give me a date?']);
+  assert.deepEqual(glosses(out[1]), ['Could you give me a date that works for you?']);
   assert.equal(state.outcome, 'vague');
   assert.equal(state.ended, true);
   assert.equal(summarizeCall(state, ctx).keyMoment.label, 'No date');
@@ -328,14 +328,14 @@ test('paid asks for the date and the reference', () => {
   const { state, out } = runCall(rameshBill, contact('ramesh'), [
     reply('payment kal hi kar diya', 9), reply('UTR 4521, 19 November', 20),
   ]);
-  assert.deepEqual(glosses(out[1]), ['Thank you. On what date did you pay, and what is the payment reference?']);
+  assert.deepEqual(glosses(out[1]), ['Oh, thank you! Could you tell me the date you paid and the payment reference?']);
   assert.equal(state.outcome, 'paid');
   assert.equal(state.reference, 'UTR 4521, 19 November');
 });
 
 test('a dispute is acknowledged, logged and never argued', () => {
   const { state, out } = runCall(rameshBill, contact('ramesh'), [reply('maal mein defect tha', 12)]);
-  assert.deepEqual(glosses(out[1]), ["I'll tell Lakshmi Fabrics.", 'Thank you, Ramesh ji.']);
+  assert.deepEqual(glosses(out[1]), ["I'll tell Lakshmi Fabrics.", 'Thank you so much, Ramesh ji.']);
   assert.equal(state.outcome, 'dispute');
   assert.equal(state.reason, 'maal mein defect tha');
 });
@@ -344,19 +344,19 @@ test('call later asks when, and books it', () => {
   const { state, out } = runCall(rameshBill, contact('ramesh'), [
     reply('meeting mein hoon, shaam ko call karo', 6), reply('shaam 5 baje', 12),
   ]);
-  assert.deepEqual(glosses(out[1]), ['Sure. When should I call back?']);
-  assert.equal(out[2][0].gloss, "Okay, I'll call shaam 5 baje.");
+  assert.deepEqual(glosses(out[1]), ['Sure, no problem. When is a good time to call you back?']);
+  assert.equal(out[2][0].gloss, "Okay, I'll call you shaam 5 baje.");
   assert.equal(state.callback, 'shaam 5 baje');
 });
 
 test('the wrong person gets an apology and a question', () => {
   const { out } = runCall(rameshBill, contact('ramesh'), [reply('main accounts mein nahi hoon', 7)]);
-  assert.deepEqual(glosses(out[1]), ['Sorry to bother you. Who handles payments?']);
+  assert.deepEqual(glosses(out[1]), ['Oh, sorry to bother you. Could you tell me who handles payments?']);
 });
 
 test('two unclear replies end the call with "I\'ll call back later"', () => {
   const { state, out } = runCall(rameshBill, contact('ramesh'), [reply('xyz', 5), reply('abc', 9)]);
-  assert.deepEqual(glosses(out[1]), ["Sorry, I didn't catch that. Could you say it again?"]);
+  assert.deepEqual(glosses(out[1]), ["Sorry, I didn't quite catch that. Could you say it once more?"]);
   assert.deepEqual(glosses(out[2]), ["I'll call back later."]);
   assert.equal(state.outcome, 'unclear');
 });
@@ -376,7 +376,7 @@ test('a model label outside the seven is ignored in favour of the rules', () => 
 test('a model "promised" with no date the code can read is not recorded as a promise', () => {
   const noDate = { intent: 'promised', dateText: '', reason: '', tone: 'calm' };
   const { state, out } = runCall(rameshBill, contact('ramesh'), [reply('jaldi', 5, noDate)]);
-  assert.deepEqual(glosses(out[1]), ['Could you give me a date?']);
+  assert.deepEqual(glosses(out[1]), ['Could you give me a date that works for you?']);
   assert.equal(state.promisedDate, null);
 });
 
@@ -435,7 +435,7 @@ test('model labels other than "promised" are used as given, with a dispute reaso
     { outcome: 'dispute', reason: 'pora maal waapas le lo', tone: 'annoyed' });
   const later = { intent: 'call_later', dateText: '', reason: 'evening', tone: 'calm' };
   const { out } = runCall(rameshBill, contact('ramesh'), [reply('baad me', 4, later)]);
-  assert.deepEqual(glosses(out[1]), ['Sure. When should I call back?']);
+  assert.deepEqual(glosses(out[1]), ['Sure, no problem. When is a good time to call you back?']);
 });
 
 // --- Code review findings, 26 Nov 2026 (each one was reproduced before the fix) ----------------------
@@ -522,7 +522,7 @@ test('the contact named last wins, so "Ramesh illa, John-ku" switches to John', 
 test('only silences in a row end the call', () => {
   const { state, out } = runCall(rameshBill, contact('ramesh'), [silence(5), reply('agle hafte dekhte hain', 9), silence(15)]);
   assert.equal(state.ended, false);
-  assert.deepEqual(glosses(out[3]), ["Sorry, I didn't catch that. Could you say it again?"]);
+  assert.deepEqual(glosses(out[3]), ["Sorry, I didn't quite catch that. Could you say it once more?"]);
 });
 
 test('the text box hint clears after a note that was heard', () => {
