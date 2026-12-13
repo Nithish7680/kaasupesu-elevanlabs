@@ -2,11 +2,15 @@
 // Keys come from the Vercel project's Environment Variables and never reach the browser; with none set, every route
 // answers as the keyless demo does. The checks repeat server.js's routes (which `npm start` and the Docker image use)
 // and share src/ai.js's request builders and answer checks; only this HTTP glue is repeated, so server.js and the
-// Docker image stay as they are. Wispr listening is not offered here: it has no key.
+// Docker image stay as they are. Listening is ElevenLabs Scribe with the voice's key, and only with GPT reading on,
+// as in server.js. Wispr listening is not offered here: it has no key.
 import * as ai from '../src/ai.js';
+import { CONTACTS, OWNER } from '../src/lines.js';
 
 const TIMEOUT_MS = 20_000;
-const LIMITS = { json: 16 * 1024, text: 2000, speech: 1000, asked: 300, contacts: 50 };
+// Vercel refuses a request body over 4.5 MB; 4 MB of 16 kHz WAV is about two minutes of speech.
+const LIMITS = { json: 16 * 1024, audio: 4 * 1024 * 1024, text: 2000, speech: 1000, asked: 300, contacts: 50 };
+const STT_DICTIONARY = [...CONTACTS.flatMap((c) => [c.name, c.business]), OWNER.business, OWNER.city];
 // The page asks for every line's voice at once, so one whole demo is a few dozen calls. This stops a script, not a
 // judge; the real cap is the spend limit on the keys themselves.
 export const RATE_LIMIT = Object.freeze({ max: 300, windowMs: 60 * 60 * 1000 });
@@ -62,8 +66,9 @@ async function callProvider(label, url, auth, body) {
   try {
     response = await fetch(url, {
       method: 'POST',
-      headers: { ...auth, 'Content-Type': 'application/json' },
-      body: JSON.stringify(body),
+      // A form (ElevenLabs speech-to-text) sets its own multipart Content-Type; everything else is JSON.
+      headers: body instanceof FormData ? auth : { ...auth, 'Content-Type': 'application/json' },
+      body: body instanceof FormData ? body : JSON.stringify(body),
       signal: AbortSignal.timeout(TIMEOUT_MS),
     });
   } catch (err) {
@@ -89,6 +94,28 @@ async function speak(request, { elevenlabs }) {
   const audio = Buffer.from(await response.arrayBuffer());
   if (!audio.length) throw new HttpError(502, 'tts_unusable');
   return reply(200, { audio: audio.toString('base64'), mime: 'audio/mpeg' });
+}
+
+// Listening needs both keys: Scribe may write Tamil or Devanagari, which only GPT reading can read.
+const listener = ({ openai, elevenlabs }) => (openai && elevenlabs ? 'elevenlabs' : false);
+
+// The browser sends 16 kHz WAV plus who is speaking (lang). Scribe takes no languages or question: it detects the
+// language and gets the contact names as key terms.
+async function listen(request, keys) {
+  if (!listener(keys)) throw new HttpError(503, 'stt_not_configured');
+  const type = String(request.headers.get('content-type') ?? '').split(';')[0].trim().toLowerCase();
+  if (type !== 'audio/wav') throw new HttpError(415, 'wav_required');
+  const lang = new URL(request.url).searchParams.get('lang') ?? '';
+  if (!Object.hasOwn(ai.LISTEN_LANGUAGES, lang)) throw new HttpError(400, 'bad_language');
+  if (Number(request.headers.get('content-length')) > LIMITS.audio) throw new HttpError(413, 'too_large');
+  const audio = Buffer.from(await request.arrayBuffer());
+  if (audio.length > LIMITS.audio) throw new HttpError(413, 'too_large');
+  if (audio.toString('latin1', 0, 4) !== 'RIFF' || audio.toString('latin1', 8, 12) !== 'WAVE') throw new HttpError(400, 'not_wav');
+  const form = ai.buildElevenSttForm(audio, { keyterms: STT_DICTIONARY });
+  const response = await callProvider('elevenlabs', ai.ELEVENLABS_STT_URL, { 'xi-api-key': keys.elevenlabs }, form);
+  const result = ai.readElevenSttResult(await response.json().catch(() => null));
+  if (!result) throw new HttpError(502, 'stt_unusable');
+  return reply(200, result);
 }
 
 async function askOpenAi(openai, params, validate) {
@@ -125,7 +152,8 @@ async function brief(request, { openai }) {
 }
 
 const ROUTES = {
-  'GET config': (request, { openai, elevenlabs }) => reply(200, { stt: false, tts: Boolean(elevenlabs), llm: Boolean(openai) }),
+  'GET config': (request, keys) => reply(200, { stt: listener(keys), tts: Boolean(keys.elevenlabs), llm: Boolean(keys.openai) }),
+  'POST stt': listen,
   'POST tts': speak,
   'POST extract': extract,
   'POST classify': classify,

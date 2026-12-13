@@ -143,7 +143,7 @@ To turn on the keyed path, copy `.env.example` to `.env` and add `OPENAI_API_KEY
 uses keys. Wispr is used only when the OpenAI key is set too. The line at the top of the app shows which path is
 on, and ends "OpenAI key not set" without one. Keys stay on the server and never reach the browser.
 
-The live link on Vercel runs the same voice and reading through one Vercel Function, [api/ai.js](api/ai.js), when
+The live link on Vercel runs the same listening (ElevenLabs Scribe), voice and reading through one Vercel Function, [api/ai.js](api/ai.js), when
 `OPENAI_API_KEY` and `ELEVENLABS_API_KEY` are set in the Vercel project's Settings → Environment Variables (then
 redeploy). Anyone with the link spends those keys, so use keys with a spend limit. Without them the link is the
 keyless demo.

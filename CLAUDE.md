@@ -535,7 +535,8 @@ decisions and the verification log instead of copying them.
   image are unchanged (Docker still never gets keys). A public link spends the keys for anyone who opens it, so the
   keys should carry a spend limit (an OpenAI project budget, an ElevenLabs key credit limit); the function also
   caps every input as the server does and allows 300 AI calls an hour per visitor address in each instance, enough
-  for several full demos, since the page asks for every line's voice at once. Wispr is not offered there. The HTTP
+  for several full demos, since the page asks for every line's voice at once. Wispr is not offered there. Since
+  13 Dec, ElevenLabs Scribe listens there when both keys are set, as on the local server. The HTTP
   glue repeats `server.js`'s rather than moving it into a shared module, so nothing on the judges' Docker path
   changed the day of the deadline; `test/vercel.test.js` pins the function's checks.
 - **At most two voice requests at once (30 Nov)**: the owner's ElevenLabs plan answers 429
@@ -594,6 +595,25 @@ Copy `.env.example` to `.env` and add `OPENAI_API_KEY`, `ELEVENLABS_API_KEY` and
 ## Verification log
 
 Record what was run, when, and the result. Newest first.
+
+- 2026-12-13, speech-to-text on the live link, on `round3`, not committed. The owner found that the mic did not use
+  ElevenLabs on the live link. Cause: only `server.js` got the Scribe route. `api/ai.js` always answered `stt: false`,
+  and `/api/stt` answered 404, so the page used the browser's recognition in English only.
+  - The tests came first, and 4 failed. Now `api/ai.js` has the same Scribe route and the same checks as
+    `server.js`. It listens only when both keys are set, and it refuses audio over 4 MB, because Vercel refuses a body
+    over 4.5 MB.
+  - `npm test`: **440/440** pass.
+  - Live, the function called directly with the owner's keys: `/api/config` says `stt: 'elevenlabs'`. A spoken note
+    (macOS `say`, 16 kHz WAV) came back as text in 0.8 s.
+  - Not checked yet: the deployed live link. It needs a push.
+
+- 2026-12-13, the Dashboard brief pushed: commit `8c32753` on `round3`, then `main` moved to it, and the owner said
+  "push it". GitHub `main` is `8c32753`.
+  - Before the push: `npm test` **438/438**. No key value from `.env` and no key-shaped string is in the change. The
+    Docker image with no keys answers 200 at `localhost` and by IP, and `/api/brief` answers 503.
+  - Vercel served the new `src/dashboard.js`, `app.js` and `ui/dashboard-view.js` about 20 s after the push.
+    `/api/config` on the live link says `tts` and `llm` are on. In headless Chromium at 1328x741 and 375 px, the live
+    Dashboard showed GPT's words in 0.4 to 1.1 s, with no console error.
 
 - 2026-12-13, about 14:45, the Dashboard brief, on `round3`, not committed. The tests came first, and they failed:
   `ownerBrief` and the brief route did not exist.

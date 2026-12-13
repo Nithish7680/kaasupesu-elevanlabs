@@ -22,7 +22,7 @@ function call(route, { method = 'POST', body, type = 'application/json', ip } = 
   const init = { method, headers };
   if (body !== undefined) {
     headers['content-type'] = type;
-    init.body = typeof body === 'string' ? body : JSON.stringify(body);
+    init.body = typeof body === 'string' || body instanceof Uint8Array ? body : JSON.stringify(body);
   }
   const query = route === null ? '' : `?route=${route}`;
   return handler.fetch(new Request(`https://kaasupesu.example/api/ai${query}`, init));
@@ -48,10 +48,23 @@ test('config with no keys turns every AI path off, as the keyless demo', async (
   await expectJson(call('config', { method: 'GET' }), 200, { stt: false, tts: false, llm: false });
 });
 
-test('config with the keys turns on GPT reading and the ElevenLabs voice, never Wispr', async () => {
+test('config with the keys turns on ElevenLabs listening, GPT reading and the ElevenLabs voice, never Wispr', async () => {
   setKeys({ ...KEYS, WISPR_API_KEY: 'wispr-test' });
-  await expectJson(call('config', { method: 'GET' }), 200, { stt: false, tts: true, llm: true });
+  await expectJson(call('config', { method: 'GET' }), 200, { stt: 'elevenlabs', tts: true, llm: true });
 });
+
+test('config with only the ElevenLabs key leaves listening off, as the local server does: the rules cannot read Tamil script', async () => {
+  setKeys({ ELEVENLABS_API_KEY: 'el-test' });
+  await expectJson(call('config', { method: 'GET' }), 200, { stt: false, tts: true, llm: false });
+});
+
+// The smallest body that passes the WAV check: "RIFF", a size, "WAVE".
+function fakeWav(extra = 8) {
+  const bytes = new Uint8Array(12 + extra);
+  bytes.set(new TextEncoder().encode('RIFF'), 0);
+  bytes.set(new TextEncoder().encode('WAVE'), 8);
+  return bytes;
+}
 
 test('each AI route answers 503 without its key', async () => {
   setKeys();
@@ -60,12 +73,13 @@ test('each AI route answers 503 without its key', async () => {
   await expectJson(call('extract', { body: { text: 'Ramesh-ku call pannu' } }), 503, { error: 'llm_not_configured' });
   await expectJson(call('classify', { body: { text: '30 tareekh tak' } }), 503, { error: 'llm_not_configured' });
   await expectJson(call('brief', { body: { part: 'morning', business: 'x', toCall: 0, calls: [] } }), 503, { error: 'llm_not_configured' });
+  await expectJson(call('stt&lang=owner', { body: fakeWav(), type: 'audio/wav' }), 503, { error: 'stt_not_configured' });
 });
 
-test('unknown routes, Wispr and wrong methods answer 404', async () => {
+test('unknown routes and wrong methods answer 404', async () => {
   setKeys(KEYS);
   globalThis.fetch = noNetwork;
-  await expectJson(call('stt', { body: {} }), 404, { error: 'not_found' });
+  await expectJson(call('stt', { method: 'GET' }), 404, { error: 'not_found' });
   await expectJson(call('tts', { method: 'GET' }), 404, { error: 'not_found' });
   await expectJson(call('constructor', { method: 'GET' }), 404, { error: 'not_found' });
   await expectJson(call(null, { method: 'GET' }), 404, { error: 'not_found' });
@@ -81,6 +95,30 @@ test('bad input is refused before any provider is called', async () => {
   await expectJson(call('extract', { body: '{not json' }), 400, { error: 'bad_json' });
   await expectJson(call('classify', { body: { text: 'y'.repeat(20 * 1024) } }), 413, { error: 'too_large' });
   await expectJson(call('brief', { body: { part: 'night', business: 'x', toCall: 0, calls: [] } }), 400, { error: 'bad_brief' });
+  await expectJson(call('stt&lang=owner', { body: { text: 'hi' } }), 415, { error: 'wav_required' });
+  await expectJson(call('stt&lang=fr', { body: fakeWav(), type: 'audio/wav' }), 400, { error: 'bad_language' });
+  await expectJson(call('stt&lang=constructor', { body: fakeWav(), type: 'audio/wav' }), 400, { error: 'bad_language' });
+  await expectJson(call('stt&lang=owner', { body: new Uint8Array(20), type: 'audio/wav' }), 400, { error: 'not_wav' });
+  await expectJson(call('stt&lang=owner', { body: fakeWav(4 * 1024 * 1024), type: 'audio/wav' }), 413, { error: 'too_large' });
+});
+
+test('the listening route sends the WAV to ElevenLabs Scribe with the key and the contact names, and returns the transcript', async () => {
+  setKeys(KEYS);
+  let answer = { text: ' Ramesh-ku 40,000 baakki ', language_code: 'tam' };
+  const sent = [];
+  globalThis.fetch = async (url, init) => {
+    sent.push({ url, init });
+    return Response.json(answer);
+  };
+  await expectJson(call('stt&lang=owner&asked=Yaarukku%3F', { body: fakeWav(), type: 'audio/wav' }), 200, { transcript: 'Ramesh-ku 40,000 baakki', language: 'ta' });
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0].url, ai.ELEVENLABS_STT_URL);
+  assert.equal(sent[0].init.headers['xi-api-key'], 'el-test');
+  assert.equal(sent[0].init.headers['Content-Type'], undefined); // the form sets its own multipart type
+  assert.ok(sent[0].init.body instanceof FormData);
+  assert.ok(sent[0].init.body.getAll('keyterms').includes('Ramesh'));
+  answer = { detail: 'no text' };
+  await expectJson(call('stt&lang=ta', { body: fakeWav(), type: 'audio/wav' }), 502, { error: 'stt_unusable' });
 });
 
 test('the brief route sends the capped facts to GPT and returns its two lines only when they have no digit and name the first buyer', async () => {
